@@ -1,0 +1,19 @@
+name: Publish an earlier build
+# Copies the IPA and screenshots of a finished run to the test release. Needs no Mac.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id: { description: Build run to publish, required: true }
+permissions: { contents: write, actions: read }
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", RUN: "${{ inputs.run_id }}" }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files, run-id: "${{ inputs.run_id }}", github-token: "${{ github.token }}" }
+      - run: |
+          (cd files/screenshots && zip -qr ../../screenshots.zip .)
+          SHA=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .head_sha)
+          gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
+          gh release create test-build files/TATV-ipa/TATV.ipa screenshots.zip --prerelease --target "$SHA" --title "TA TV — test build" --notes "Unsigned IPA: sign it with your own certificate."
