@@ -1,0 +1,224 @@
+import Foundation
+import Observation
+
+enum LoadState: Equatable { case idle, loading, ready, failed(String) }
+
+@MainActor @Observable
+final class Catalog<T: CatalogItem> {
+    private(set) var snapshot = CatalogSnapshot<T>()
+    private(set) var state: LoadState = .idle
+    @ObservationIgnored private let categoryAction: String
+    @ObservationIgnored private let itemAction: String
+
+    init(categories: String, items: String) {
+        categoryAction = categories
+        itemAction = items
+    }
+
+    /// Shows the saved copy at once, then refreshes it when it is older than six hours.
+    func load(_ client: XtreamClient, force: Bool = false) async {
+        guard state != .loading else { return }
+        let folder = AppModel.cacheFolder(client.account.id)
+        let catFile = folder.appending(path: categoryAction), itemFile = folder.appending(path: itemAction)
+        if snapshot.items.isEmpty {
+            state = .loading
+            let saved = await Task.detached(priority: .userInitiated) { () -> CatalogSnapshot<T>? in
+                guard let c = try? Data(contentsOf: catFile), let i = try? Data(contentsOf: itemFile) else { return nil }
+                return CatalogSnapshot<T>(categories: c, items: i)
+            }.value
+            if Task.isCancelled { state = .idle; return }
+            if let saved, !saved.items.isEmpty { snapshot = saved; state = .ready }
+        }
+        let modified = (try? FileManager.default.attributesOfItem(atPath: itemFile.path)[.modificationDate]) as? Date
+        if !force, !snapshot.items.isEmpty, let modified, Date().timeIntervalSince(modified) < 6 * 3600 { return }
+        if snapshot.items.isEmpty { state = .loading }
+        do {
+            async let categories = client.data(categoryAction)
+            async let items = client.data(itemAction)
+            let (c, i) = try await (categories, items)
+            let fresh = await Task.detached(priority: .userInitiated) { () -> CatalogSnapshot<T> in
+                let built = CatalogSnapshot<T>(categories: c, items: i)
+                if !built.items.isEmpty {
+                    try? c.write(to: catFile, options: .atomic)
+                    try? i.write(to: itemFile, options: .atomic)
+                }
+                return built
+            }.value
+            if Task.isCancelled { return }
+            // An empty answer must not wipe a list that was already working.
+            if !fresh.items.isEmpty || snapshot.items.isEmpty { snapshot = fresh }
+            state = .ready
+        } catch {
+            state = !snapshot.items.isEmpty ? .ready : error is CancellationError ? .idle : .failed(message(for: error))
+        }
+    }
+}
+
+func message(for error: Error) -> String {
+    switch error as? XtreamError {
+    case .badAddress: L("عنوان السيرفر غير صحيح.", "The server address isn't valid.")
+    case .badLogin: L("اسم المستخدم أو كلمة المرور غير صحيحة.", "The username or password is incorrect.")
+    case .inactive(let status): L("الاشتراك غير فعّال (\(status)).", "This subscription isn't active (\(status)).")
+    case .server(let code): L("السيرفر أعاد خطأ (\(code)). جرّب بعد قليل.", "The server returned an error (\(code)). Try again shortly.")
+    case .notAPanel: L("هذا العنوان ليس سيرفر Xtream Codes.", "This address isn't an Xtream Codes server.")
+    default: L("تعذّر الاتصال بالسيرفر. تأكد من العنوان والإنترنت.", "Couldn't reach the server. Check the address and your connection.")
+    }
+}
+
+struct UserData: Codable {
+    var channels: [Int] = []
+    var movies: [Int] = []
+    var shows: [Int] = []
+    var history: [HistoryEntry] = []
+}
+
+enum FavoriteKind { case channel, movie, show }
+
+@MainActor @Observable
+final class AppModel {
+    private(set) var accounts: [Account]
+    private(set) var current: Account?
+    private(set) var info: AccountInfo?
+    private(set) var user = UserData()
+    private(set) var live = Catalog<Channel>(categories: "get_live_categories", items: "get_live_streams")
+    private(set) var movies = Catalog<Movie>(categories: "get_vod_categories", items: "get_vod_streams")
+    private(set) var shows = Catalog<Show>(categories: "get_series_categories", items: "get_series")
+    @ObservationIgnored private var loading: Task<Void, Never>?
+    @ObservationIgnored private var guideCache: [Int: (Date, [EPGEntry])] = [:]
+
+    var client: XtreamClient? { current.map(XtreamClient.init) }
+
+    init() {
+        accounts = AccountStore.load()
+        let last = UserDefaults.standard.string(forKey: "account")
+        if let account = accounts.first(where: { $0.id.uuidString == last }) ?? accounts.first { activate(account) }
+    }
+
+    nonisolated static func cacheFolder(_ id: UUID) -> URL {
+        let url = URL.cachesDirectory.appending(path: "catalog/\(id.uuidString)")
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+    private static func userFile(_ id: UUID) -> URL {
+        let dir = URL.applicationSupportDirectory
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appending(path: "user-\(id.uuidString).json")
+    }
+
+    // MARK: Accounts
+
+    func signIn(name: String, address: String, username: String, password: String) async throws {
+        guard let parsed = XtreamClient.parse(address: address) else { throw XtreamError.badAddress }
+        let userName = username.isEmpty ? parsed.username ?? "" : username
+        let pass = password.isEmpty ? parsed.password ?? "" : password
+        guard !userName.isEmpty, !pass.isEmpty else { throw XtreamError.badLogin }
+        let host = URL(string: parsed.base)?.host() ?? parsed.base
+        var account = Account(name: name.isEmpty ? host : name, base: parsed.base, username: userName, password: pass)
+        let result = try await XtreamClient(account: account).login()
+        if let old = accounts.firstIndex(where: { $0.base == account.base && $0.username == account.username }) {
+            account.id = accounts[old].id
+            accounts[old] = account
+        } else {
+            accounts.append(account)
+        }
+        AccountStore.save(accounts)
+        activate(account, info: result)
+    }
+
+    func activate(_ account: Account, info known: AccountInfo? = nil) {
+        loading?.cancel()
+        current = account
+        info = known
+        guideCache = [:]
+        UserDefaults.standard.set(account.id.uuidString, forKey: "account")
+        user = (try? Data(contentsOf: Self.userFile(account.id))).flatMap { try? JSONDecoder().decode(UserData.self, from: $0) } ?? UserData()
+        live = Catalog(categories: "get_live_categories", items: "get_live_streams")
+        movies = Catalog(categories: "get_vod_categories", items: "get_vod_streams")
+        shows = Catalog(categories: "get_series_categories", items: "get_series")
+        loading = Task { await refresh(force: false) }
+    }
+
+    func refresh(force: Bool = true) async {
+        guard let client else { return }
+        async let a: Void = live.load(client, force: force)
+        async let b: Void = movies.load(client, force: force)
+        async let c: Void = shows.load(client, force: force)
+        if info == nil || force, let fresh = try? await client.login(), current?.id == client.account.id { info = fresh }
+        _ = await (a, b, c)
+    }
+
+    func remove(_ account: Account) {
+        accounts.removeAll { $0.id == account.id }
+        AccountStore.save(accounts)
+        try? FileManager.default.removeItem(at: Self.userFile(account.id))
+        try? FileManager.default.removeItem(at: Self.cacheFolder(account.id))
+        guard current?.id == account.id else { return }
+        if let next = accounts.first { activate(next) } else {
+            loading?.cancel()
+            current = nil
+            info = nil
+        }
+    }
+
+    // MARK: Favourites and history
+
+    private func path(_ kind: FavoriteKind) -> WritableKeyPath<UserData, [Int]> {
+        switch kind { case .channel: \.channels; case .movie: \.movies; case .show: \.shows }
+    }
+    func isFavorite(_ kind: FavoriteKind, _ id: Int) -> Bool { user[keyPath: path(kind)].contains(id) }
+    func toggleFavorite(_ kind: FavoriteKind, _ id: Int) {
+        let key = path(kind)
+        if let i = user[keyPath: key].firstIndex(of: id) { user[keyPath: key].remove(at: i) } else { user[keyPath: key].insert(id, at: 0) }
+        saveUser()
+    }
+    func history(for id: String) -> HistoryEntry? { user.history.first { $0.id == id } }
+    func record(_ item: PlayItem, position: Double, duration: Double) {
+        user.history.removeAll { $0.id == item.id }
+        user.history.insert(HistoryEntry(item: item, position: position, duration: duration, date: .now), at: 0)
+        if user.history.count > 300 { user.history.removeLast(user.history.count - 300) }
+        saveUser()
+    }
+    func forget(_ entry: HistoryEntry) { user.history.removeAll { $0.id == entry.id }; saveUser() }
+    func clearHistory() { user.history = []; saveUser() }
+    private func saveUser() {
+        guard let current else { return }
+        let data = try? JSONEncoder().encode(user), url = Self.userFile(current.id)
+        try? data?.write(to: url, options: .atomic)
+    }
+
+    /// Movies and the latest episode of each show that were started but not finished.
+    var continueWatching: [HistoryEntry] {
+        var seen = Set<Int>()
+        return user.history.filter { entry in
+            guard entry.item.kind == .movie || entry.item.kind == .episode else { return false }
+            if let show = entry.item.showID, !seen.insert(show).inserted { return false }
+            return !entry.isFinished && entry.position > 15
+        }
+    }
+    var recentChannels: [Channel] {
+        user.history.lazy.filter { $0.item.isLive }.compactMap { self.live.snapshot.byID[$0.item.streamID] }.prefix(15).map { $0 }
+    }
+
+    func guide(for channel: Int) async -> [EPGEntry] {
+        if let (date, entries) = guideCache[channel], Date().timeIntervalSince(date) < 600 { return entries }
+        guard let client, let entries = try? await client.shortEPG(channel) else { return [] }
+        if current?.id == client.account.id { guideCache[channel] = (.now, entries) }
+        return entries
+    }
+}
+
+extension Channel {
+    var playItem: PlayItem { PlayItem(kind: .live, streamID: id, title: name, artwork: logo) }
+}
+extension Movie {
+    func playItem(ext override: String? = nil) -> PlayItem {
+        PlayItem(kind: .movie, streamID: id, title: name, artwork: poster, ext: override ?? ext)
+    }
+}
+extension Show {
+    func playItem(_ e: Episode) -> PlayItem {
+        PlayItem(kind: .episode, streamID: e.id, title: name,
+                 subtitle: L("الموسم \(e.season) · الحلقة \(e.number)", "Season \(e.season) · Episode \(e.number)"),
+                 artwork: poster, ext: e.ext, showID: id)
+    }
+}

@@ -1,0 +1,77 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("language") private var language = AppLanguage.current.rawValue
+    @AppStorage("preferVLC") private var preferVLC = false
+    @AppStorage("autoPiP") private var autoPiP = true
+    @AppStorage("autoNext") private var autoNext = true
+    @State private var adding = false
+    @State private var removing: Account?
+    @State private var refreshing = false
+    @State private var clearing = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let info = app.info {
+                    Section(L("الاشتراك", "Subscription")) {
+                        LabeledContent(L("الحالة", "Status"), value: info.isActive ? L("فعّال", "Active") : info.status)
+                        LabeledContent(L("ينتهي في", "Expires")) {
+                            if let date = info.expires { Text(date, format: .dateTime.day().month().year()) } else { Text(L("بدون تاريخ", "No date")) }
+                        }
+                        if info.maxConnections > 0 { LabeledContent(L("الاتصالات", "Connections"), value: "\(info.activeConnections) / \(info.maxConnections)") }
+                    }
+                }
+                Section(L("الحسابات", "Accounts")) {
+                    ForEach(app.accounts) { account in
+                        Button { if account.id != app.current?.id { app.activate(account); dismiss() } } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(account.name).foregroundStyle(TA.text)
+                                    Text(account.username).font(.caption).foregroundStyle(TA.muted)
+                                }
+                                Spacer()
+                                if account.id == app.current?.id { Image(systemName: "checkmark").foregroundStyle(TA.accent) }
+                            }
+                        }
+                        .swipeActions { Button(L("حذف", "Delete"), role: .destructive) { removing = account } }
+                        .contextMenu { Button(L("حذف الحساب", "Delete account"), systemImage: "trash", role: .destructive) { removing = account } }
+                    }
+                    Button(L("إضافة حساب", "Add account"), systemImage: "plus") { adding = true }
+                }
+                Section {
+                    Toggle(L("نافذة عائمة عند الخروج (PiP)", "Picture in Picture when leaving"), isOn: $autoPiP)
+                    Toggle(L("تشغيل الحلقة التالية تلقائيًا", "Play the next episode automatically"), isOn: $autoNext)
+                    Toggle(L("استخدم محرك VLC دائمًا", "Always use the VLC engine"), isOn: $preferVLC)
+                } header: { Text(L("المشغل", "Player")) } footer: {
+                    Text(L("المحرك يُختار تلقائيًا. فعّل VLC فقط إذا واجهت مشاكل في التشغيل.", "The engine is chosen automatically. Turn on VLC only if you have playback problems."))
+                }
+                Section {
+                    Picker(L("اللغة", "Language"), selection: $language) { ForEach(AppLanguage.allCases) { Text($0.label).tag($0.rawValue) } }
+                    Button {
+                        refreshing = true
+                        Task { await app.refresh(); refreshing = false }
+                    } label: { HStack { Text(L("تحديث القوائم الآن", "Refresh lists now")); Spacer(); if refreshing { ProgressView() } } }.disabled(refreshing)
+                    Button(L("مسح سجل المشاهدة", "Clear watch history"), role: .destructive) { clearing = true }.disabled(app.user.history.isEmpty)
+                }
+                Section {
+                    LabeledContent(L("الإصدار", "Version"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                    Link(destination: URL(string: "https://taplus.app")!) { Text(verbatim: "taplus.app") }
+                } footer: {
+                    Text(L("TA TV مشغل فقط ولا يوفّر أي محتوى. يستخدم VLCKit من VideoLAN برخصة LGPL 2.1.", "TA TV is a player and provides no content. It uses VLCKit by VideoLAN under LGPL 2.1."))
+                }
+            }
+            .navigationTitle(L("الإعدادات", "Settings")).toolbarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("تم", "Done")) { dismiss() } } }
+            .sheet(isPresented: $adding) { LoginView(adding: true) }
+            .confirmationDialog(L("حذف هذا الحساب؟", "Delete this account?"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { account in
+                Button(L("حذف \(account.name)", "Delete \(account.name)"), role: .destructive) { app.remove(account) }
+            } message: { _ in Text(L("تُحذف معه المفضلة وسجل المشاهدة.", "Its favourites and watch history are deleted too.")) }
+            .confirmationDialog(L("مسح سجل المشاهدة؟", "Clear watch history?"), isPresented: $clearing, titleVisibility: .visible) {
+                Button(L("مسح", "Clear"), role: .destructive) { app.clearHistory() }
+            }
+        }
+    }
+}

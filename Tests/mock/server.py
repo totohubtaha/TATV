@@ -1,0 +1,104 @@
+"""A small stand-in for an Xtream panel, used only by the automated tests."""
+import base64, colorsys, json, os, struct, sys, time, zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs, unquote
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
+BASE = f"http://127.0.0.1:{PORT}"
+USER, PASS = "demo", "p@ss/1"
+CATS = {"live": ["عام | General", "رياضة | Sports", "أخبار | News", "أطفال | Kids"],
+        "vod": ["أفلام عربية", "Action", "Drama", "4K"], "series": ["مسلسلات عربية", "Sci-Fi", "Comedy"]}
+MOVIES = ["Crystal Night", "ليل الكريستال", "Blue Harbor", "The Quiet Signal", "مدينة الضوء", "Northern Line",
+          "Paper Moons", "Glass Garden", "صمت البحر", "Second Orbit", "Afterglow", "Velvet Static"]
+SHOWS = ["Deep Signal", "حارة القمر", "Orbit Nine", "Low Tide", "بيت الريح", "Night Shift"]
+
+def png(seed, w=200, h=300):
+    a = colorsys.hsv_to_rgb((0.52 + (seed * 0.037) % 0.3), 0.75, 0.95); b = colorsys.hsv_to_rgb(0.68, 0.7, 0.18)
+    rows = bytearray()
+    for y in range(h):
+        rows.append(0)
+        for x in range(w):
+            t = min(1, max(0, (y / h) * 0.8 + (0.35 if (x * 2 + y + seed * 40) % 220 < 90 else 0)))
+            rows += bytes(int((a[i] * (1 - t) + b[i] * t) * 255) for i in range(3))
+    def chunk(k, d): return struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(rows))) + chunk(b"IEND", b"")
+CACHE = {}
+
+def b64(s): return base64.b64encode(s.encode()).decode()
+def epg(n=6, past=2):
+    out, slot = [], 3600
+    first = int(time.time()) // slot * slot - past * slot
+    for i in range(n):
+        s = first + i * slot
+        f = lambda t: time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(t))
+        out.append({"id": str(i), "title": b64(f"برنامج المساء {i + 1}"), "description": b64("وصف قصير للبرنامج."), "start": f(s), "end": f(s + slot),
+                    "start_timestamp": str(s), "stop_timestamp": str(s + slot), "has_archive": 1 if i < past else 0})
+    return {"epg_listings": out}
+
+def api(q):
+    if q.get("username") != USER or q.get("password") != PASS: return {"user_info": {"auth": 0}}
+    a, img = q.get("action"), lambda i, s="p": f"{BASE}/img/{s}/{i}.png"
+    now = int(time.time())
+    if a is None:
+        return {"user_info": {"auth": 1, "status": "Active", "exp_date": str(now + 86400 * 90), "max_connections": "2", "active_cons": 0,
+                              "allowed_output_formats": ["m3u8", "ts"]}, "server_info": {}}
+    for k, act in (("live", "get_live_categories"), ("vod", "get_vod_categories"), ("series", "get_series_categories")):
+        if a == act: return [{"category_id": str(i + 1), "category_name": n} for i, n in enumerate(CATS[k])]
+    if a == "get_live_streams":
+        return [{"num": i, "stream_id": i if i % 2 else str(i), "name": f"TA {['One','Sports','News','Kids'][i % 4]} {i} HD", "stream_icon": img(i, "s"),
+                 "category_id": str(i % 4 + 1), "tv_archive": 1 if i % 3 == 0 else 0} for i in range(1, 41)]
+    if a == "get_vod_streams":
+        return [{"stream_id": 500 + i, "name": MOVIES[i % 12] + ("" if i < 12 else f" {i // 12 + 1}"), "stream_icon": img(i), "category_id": str(i % 4 + 1),
+                 "rating": str(round(5 + (i * 7 % 45) / 10, 1)), "added": str(now - i * 5000), "container_extension": "mkv" if i % 2 else "mp4"} for i in range(48)]
+    if a == "get_series":
+        return [{"series_id": 900 + i, "name": SHOWS[i % 6] + ("" if i < 6 else " II"), "cover": img(i + 50), "category_id": i % 3 + 1, "plot": "قصة مشوقة.",
+                 "rating": 7.5, "last_modified": str(now - i * 900), "backdrop_path": [img(i + 50)]} for i in range(12)]
+    if a == "get_vod_info":
+        i = int(q["vod_id"]); return {"info": {"plot": "في مدينة لا تنام، إشارة غامضة تغيّر كل شيء.", "genre": "Drama", "cast": "A. Stone, B. Reed", "releasedate": "2026-02-01",
+                "duration_secs": 24, "backdrop_path": [img(i)]}, "movie_data": {"container_extension": "mp4" if i % 2 == 0 else "mkv"}}
+    if a == "get_series_info":
+        return {"info": {"plot": "قصة مشوقة عن فريق صغير وليلة طويلة.", "backdrop_path": []}, "episodes": {str(s): [
+            {"id": str(s * 100 + e), "episode_num": e, "title": f"الحلقة {e}", "season": s, "container_extension": "mp4", "info": {"duration_secs": 24}} for e in (2, 1, 3)] for s in (1, 2)}}
+    if a == "get_short_epg": return {"epg_listings": epg()["epg_listings"][2:2 + int(q.get("limit", 4))]}
+    if a == "get_simple_data_table": return epg()
+    return []
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): print(self.command, self.path.split("?")[0], self.headers.get("Range", ""), flush=True)
+    def send(self, body, kind, code=200, extra=()):
+        self.send_response(code); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(body)))
+        for k, v in extra: self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD": self.wfile.write(body)
+    def file(self, name, kind):
+        data = open(os.path.join(HERE, name), "rb").read(); r = self.headers.get("Range")
+        if r and r.startswith("bytes="):
+            a, _, b = r[6:].partition("-"); a = int(a or 0); b = min(int(b) if b else len(data) - 1, len(data) - 1)
+            return self.send(data[a:b + 1], kind, 206, [("Accept-Ranges", "bytes"), ("Content-Range", f"bytes {a}-{b}/{len(data)}")])
+        self.send(data, kind, 200, [("Accept-Ranges", "bytes")])
+    def do_HEAD(self): self.do_GET()
+    def do_GET(self):
+        try: self.route()
+        except (BrokenPipeError, ConnectionResetError): pass
+    def route(self):
+        u = urlparse(self.path); p = u.path
+        if p == "/player_api.php":
+            return self.send(json.dumps(api({k: v[0] for k, v in parse_qs(u.query).items()})).encode(), "application/json")
+        if p.startswith("/img/"):
+            _, _, shape, n = p.split("/"); key = (shape, int(n[:-4]))
+            if key not in CACHE: CACHE[key] = png(key[1], *((160, 160) if shape == "s" else (200, 300)))
+            return self.send(CACHE[key], "image/png")
+        parts = [unquote(x) for x in p.split("/")[1:]]
+        if parts[0] in ("live", "movie", "series", "timeshift"):
+            if "seg" in parts: return self.file("hls/" + parts[-1], "video/mp2t")
+            if parts[1:3] != [USER, PASS]: return self.send(b"", "text/plain", 403)
+            ext = p.rsplit(".", 1)[-1]
+            if ext == "m3u8":
+                text = open(os.path.join(HERE, "hls/live.m3u8")).read().replace("\ns", f"\n{BASE}/live/seg/s")
+                return self.send(text.encode(), "application/vnd.apple.mpegurl")
+            return self.file("clip." + ext, {"ts": "video/mp2t", "mkv": "video/x-matroska"}.get(ext, "video/mp4"))
+        self.send(b"", "text/plain", 404)
+
+ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()

@@ -1,0 +1,53 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+var failures = 0
+func check(_ ok: Bool, _ what: String) { print(ok ? "ok   " : "FAIL ", what); if !ok { failures += 1 } }
+
+let p1 = XtreamClient.parse(address: "http://host.tv:8080/get.php?username=ab&password=c%26d&type=m3u_plus")
+check(p1?.base == "http://host.tv:8080" && p1?.username == "ab" && p1?.password == "c&d", "full playlist link")
+check(XtreamClient.parse(address: " host.tv:8080/ ")?.base == "http://host.tv:8080", "bare host")
+check(XtreamClient.parse(address: "https://host.tv/c/")?.base == "https://host.tv/c", "https with folder")
+check(XtreamClient.parse(address: "") == nil, "empty address")
+check(XtreamClient.catchupStamp("2026-01-31 20:30:00") == "2026-01-31:20-30", "catch-up stamp")
+check(foldForSearch("أفلام مُشاهدة") == foldForSearch("افلام مشاهده"), "arabic folding")
+
+let good = XtreamClient(account: Account(name: "t", base: "http://127.0.0.1:8099", username: "demo", password: "p@ss/1"))
+let info = try await good.login()
+check(info.isActive && info.maxConnections == 2 && info.expires != nil, "login")
+var bad = good.account; bad.password = "x"
+do { _ = try await XtreamClient(account: bad).login(); check(false, "wrong password") } catch { check(error as? XtreamError == .badLogin, "wrong password") }
+bad.base = "http://127.0.0.1:1"
+do { _ = try await XtreamClient(account: bad).login(); check(false, "server down") } catch { check(error as? XtreamError == .offline, "server down") }
+
+let live = CatalogSnapshot<Channel>(categories: try await good.data("get_live_categories"), items: try await good.data("get_live_streams"))
+let movies = CatalogSnapshot<Movie>(categories: try await good.data("get_vod_categories"), items: try await good.data("get_vod_streams"))
+let shows = CatalogSnapshot<Show>(categories: try await good.data("get_series_categories"), items: try await good.data("get_series"))
+check(live.items.count == 40 && live.categories.count == 4 && live.byCategory["1"]?.count == 10, "live catalogue")
+check(movies.items.count == 48 && movies.byID[501]?.ext == "mkv", "movie catalogue")
+check(shows.items.count == 12 && shows.categories.count == 3, "series catalogue")
+check(movies.search("crystal").first?.name == "Crystal Night" && !movies.search("مدينه الضوء").isEmpty, "search")
+let detail = try await good.showInfo(900)
+check(detail.seasons.map(\.id) == [1, 2] && detail.seasons[0].episodes.map(\.number) == [1, 2, 3], "seasons sorted")
+let movie = try await good.movieInfo(500)
+check(movie.year == "2026" && movie.backdrop != nil && movie.duration == 24, "movie details")
+let guide = try await good.fullEPG(3)
+check(guide.count == 6 && guide[0].hasArchive && guide[0].title.hasPrefix("برنامج"), "guide")
+
+let liveItem = PlayItem(kind: .live, streamID: 3, title: "x")
+let s = good.sources(for: liveItem)
+check(s.map(\.engine) == [.apple, .vlc, .vlc] && s[0].url.absoluteString == "http://127.0.0.1:8099/live/demo/p%40ss%2F1/3.m3u8", "live sources escaped")
+check(good.sources(for: liveItem, formats: ["ts"]).map(\.engine) == [.vlc], "ts-only account")
+check(good.sources(for: PlayItem(kind: .movie, streamID: 1, title: "x", ext: "mkv")).map(\.engine) == [.vlc], "mkv goes to VLC")
+check(good.sources(for: PlayItem(kind: .movie, streamID: 1, title: "x", ext: "mp4"), preferVLC: true).map(\.engine) == [.vlc, .apple], "VLC preference")
+for source in [s[0], s[1], good.sources(for: PlayItem(kind: .catchup, streamID: 3, title: "x", catchupStart: guide[0].serverStart, catchupMinutes: 60))[0]] {
+    let (_, r) = try await URLSession.shared.data(from: source.url)
+    check((r as? HTTPURLResponse)?.statusCode == 200, "reachable \(source.url.pathExtension) \(source.url.pathComponents[1])")
+}
+// Large catalogue
+let many = try JSONSerialization.data(withJSONObject: (1...60000).map { ["stream_id": $0, "name": "Movie Title \($0)", "category_id": "\($0 % 90)", "stream_icon": "http://x/\($0).jpg"] as [String: Any] })
+let t0 = Date(); let big = CatalogSnapshot<Movie>(categories: Data("[]".utf8), items: many); let t1 = Date()
+_ = big.search("title 59999"); print("60k movies: parse \(t1.timeIntervalSince(t0))s, search \(Date().timeIntervalSince(t1))s")
+check(big.items.count == 60000, "large catalogue")
+print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED"); exit(failures == 0 ? 0 : 1)
