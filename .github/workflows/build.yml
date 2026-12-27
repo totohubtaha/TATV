@@ -51,7 +51,7 @@ jobs:
           xcodebuild build -project TATV.xcodeproj -scheme TATV -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|BUILD" || { grep -E "error" build.log | head -40; exit 1; }
       - name: Run and capture
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: bash Tests/capture.sh
       - uses: actions/upload-artifact@v4
         if: always()

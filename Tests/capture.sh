@@ -23,14 +23,14 @@ shot() { # name, seconds, launch arguments
 S="-testServer http://127.0.0.1:8099"
 shot login 6
 shot home 16 $S -startTab home
-shot live 9 $S -startTab live
-shot movies 9 $S -startTab movies
-shot shows 9 $S -startTab shows
+shot live 14 $S -startTab live
+shot movies 18 $S -startTab movies
+shot shows 14 $S -startTab shows
 shot search 8 $S -startTab search
-shot english 8 $S -startTab home -language en
-shot play-live 14 $S -testPlay live
-shot play-mp4 14 $S -testPlay mp4
-shot play-mkv 18 $S -testPlay mkv
+shot english 18 $S -startTab home -language en
+shot play-live 25 $S -testPlay live
+shot play-mp4 25 $S -testPlay mp4
+shot play-mkv 28 $S -testPlay mkv
 xcrun simctl terminate "$UDID" $ID 2>/dev/null
 cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
 grep -hE "TEST|Fatal|error" shots/*.log | tail -80

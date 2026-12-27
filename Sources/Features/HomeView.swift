@@ -39,7 +39,7 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     HStack(spacing: 8) {
-                        Image("Mark").resizable().scaledToFit().frame(height: 32).accessibilityHidden(true)
+                        Image("Mark").renderingMode(.original).resizable().scaledToFit().frame(width: 21, height: 32).accessibilityHidden(true)
                         Text(verbatim: "TA TV").font(.headline.bold()).fixedSize()
                     }
                     .padding(.horizontal, 6)
@@ -67,7 +67,7 @@ struct HomeView: View {
     @ViewBuilder private var status: some View {
         let states = [app.live.state, app.movies.state, app.shows.state]
         let empty = app.live.snapshot.items.isEmpty && app.movies.snapshot.items.isEmpty && app.shows.snapshot.items.isEmpty
-        if empty, states.contains(.loading) {
+        if empty, states.contains(.loading) || states.contains(.idle) {
             VStack(spacing: 14) {
                 ProgressView().controlSize(.large)
                 Text(L("نجهّز مكتبتك…", "Preparing your library…")).foregroundStyle(TA.muted)
