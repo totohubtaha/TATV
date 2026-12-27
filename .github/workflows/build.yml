@@ -67,7 +67,7 @@ jobs:
         with: { name: TATV-ipa }
       - run: |
           gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
-          gh release create test-build TATV.ipa --prerelease --target "$GITHUB_SHA" --title "TA TV — test build $GITHUB_RUN_NUMBER" --notes "Unsigned IPA: sign it with your own certificate."
+          gh release create test-build TATV.ipa --prerelease --title "TA TV — test build $GITHUB_RUN_NUMBER" --notes "Unsigned IPA: sign it with your own certificate."
 
   publish-screenshots:
     needs: [publish, simulator]

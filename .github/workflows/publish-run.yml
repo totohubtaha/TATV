@@ -14,6 +14,5 @@ jobs:
         with: { path: files, run-id: "${{ inputs.run_id }}", github-token: "${{ github.token }}" }
       - run: |
           (cd files/screenshots && zip -qr ../../screenshots.zip .)
-          SHA=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .head_sha)
           gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
-          gh release create test-build files/TATV-ipa/TATV.ipa screenshots.zip --prerelease --target "$SHA" --title "TA TV — test build" --notes "Unsigned IPA: sign it with your own certificate."
+          gh release create test-build files/TATV-ipa/TATV.ipa screenshots.zip --prerelease --title "TA TV — test build" --notes "Unsigned IPA from run $RUN: sign it with your own certificate."
