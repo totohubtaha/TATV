@@ -130,7 +130,11 @@ struct ChannelRow: View {
 }
 
 extension Catalog {
-    func refreshNow(_ app: AppModel) async { if let client = app.client { await load(client, force: true) } }
+    /// Runs in its own task, because SwiftUI may cancel a pull-to-refresh when the list redraws.
+    func refreshNow(_ app: AppModel) async {
+        guard let client = app.client else { return }
+        await Task { await load(client, force: true) }.value
+    }
 }
 
 private let posterColumns = [GridItem(.adaptive(minimum: 104, maximum: 170), spacing: 12, alignment: .top)]

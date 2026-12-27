@@ -34,7 +34,7 @@ struct HomeView: View {
                 }
                 .padding(.bottom, 24)
             }
-            .refreshable { await app.refresh() }
+            .refreshable { await Task { await app.refresh() }.value }
             .screenBackground()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

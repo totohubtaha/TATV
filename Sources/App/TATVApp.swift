@@ -72,7 +72,7 @@ enum TestHooks {
         }
         for _ in 0..<30 {
             try? await Task.sleep(for: .seconds(1))
-            NSLog("TEST engine=%@ phase=%@ position=%.1f pip=%d", player.engineKind.rawValue, "\(player.phase)", player.position, player.engine?.canPictureInPicture == true ? 1 : 0)
+            NSLog("TEST item=%@ engine=%@ phase=%@ position=%.1f pip=%d", player.item?.title ?? "none", player.engineKind.rawValue, "\(player.phase)", player.position, player.engine?.canPictureInPicture == true ? 1 : 0)
         }
     }
 }

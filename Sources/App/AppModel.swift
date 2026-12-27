@@ -139,7 +139,9 @@ final class AppModel {
     }
 
     func refresh(force: Bool = true) async {
-        guard let client else { return }
+        guard !Task.isCancelled, let client else { return }
+        // Read these now: a refresh that outlives an account switch must never touch the new account's lists.
+        let (live, movies, shows) = (live, movies, shows)
         async let a: Void = live.load(client, force: force)
         async let b: Void = movies.load(client, force: force)
         async let c: Void = shows.load(client, force: force)

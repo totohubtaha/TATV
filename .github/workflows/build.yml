@@ -6,16 +6,21 @@ permissions: { contents: read }
 concurrency: { group: build, cancel-in-progress: true }
 
 jobs:
-  ipa:
+  app:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Prepare
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           brew list xcodegen >/dev/null 2>&1 || brew install --quiet xcodegen
           xcodegen generate
+      - name: Core tests
+        run: |
+          python3 Tests/mock/server.py 8099 > mock.log 2>&1 &
+          sleep 2
+          xcrun swiftc -O -swift-version 5 Sources/Core/*.swift Tests/main.swift -o coretest && ./coretest
       - name: Archive without signing
         run: |
           set -o pipefail
@@ -29,27 +34,11 @@ jobs:
           lipo -info Payload/TATV.app/TATV
       - uses: actions/upload-artifact@v4
         with: { name: TATV-ipa, path: out/TATV.ipa, if-no-files-found: error }
-
-  simulator:
-    runs-on: macos-26
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - name: Prepare
-        run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
-          brew list xcodegen >/dev/null 2>&1 || brew install --quiet xcodegen
-          xcodegen generate
-      - name: Core tests
-        run: |
-          python3 Tests/mock/server.py 8099 > mock.log 2>&1 &
-          sleep 2
-          xcrun swiftc -O -swift-version 5 Sources/Core/*.swift Tests/main.swift -o coretest && ./coretest
       - name: Build
         run: |
           set -o pipefail
           xcodebuild build -project TATV.xcodeproj -scheme TATV -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|BUILD" || { grep -E "error" build.log | head -40; exit 1; }
+            -derivedDataPath build-sim ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|BUILD" || { grep -E "error" build.log | head -40; exit 1; }
       - name: Run and capture
         timeout-minutes: 20
         run: bash Tests/capture.sh
@@ -58,24 +47,17 @@ jobs:
         with: { name: screenshots, path: shots }
 
   publish:
-    needs: ipa
+    needs: app
+    # The IPA is published even when a simulator check fails, and the notes say so.
+    if: "!cancelled()"
     runs-on: ubuntu-latest
     permissions: { contents: write }
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: TATV-ipa }
+        with: { path: files }
       - run: |
+          test -f files/TATV-ipa/TATV.ipa
+          (cd files/screenshots && zip -qr ../../screenshots.zip .)
           gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
-          gh release create test-build TATV.ipa --prerelease --title "TA TV — test build $GITHUB_RUN_NUMBER" --notes "Unsigned IPA: sign it with your own certificate."
-
-  publish-screenshots:
-    needs: [publish, simulator]
-    if: always() && needs.publish.result == 'success'
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: screenshots, path: shots }
-      - run: cd shots && zip -qr ../screenshots.zip . && gh release upload test-build ../screenshots.zip --clobber
+          gh release create test-build files/TATV-ipa/TATV.ipa screenshots.zip --prerelease --title "TA TV — test build $GITHUB_RUN_NUMBER" --notes "Unsigned IPA: sign it with your own certificate. Simulator checks: ${{ needs.app.result }}."

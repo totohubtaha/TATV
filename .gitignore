@@ -3,3 +3,4 @@ Generated/
 build/
 .DS_Store
 __pycache__/
+build-sim/

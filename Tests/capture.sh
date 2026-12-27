@@ -4,7 +4,7 @@ set -u
 say() { echo "$(date +%T) $*"; }
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; } # macOS has no timeout command
 mkdir -p shots
-APP=$(find build/Build/Products -name TATV.app -type d | head -1); ID=app.taplus.tatv
+APP=$(find build-sim/Build/Products -name TATV.app -type d | head -1); ID=app.taplus.tatv
 UDID=$(xcrun simctl list devices available -j | python3 -c '
 import json,sys
 d=json.load(sys.stdin)["devices"]
@@ -35,5 +35,5 @@ xcrun simctl terminate "$UDID" $ID 2>/dev/null
 cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
 grep -hE "TEST|Fatal|error" shots/*.log | tail -80
 bad=0
-for kind in live mp4 mkv; do grep -qE "TEST engine=.* phase=playing position=([1-9]|0\.[5-9])" "shots/play-$kind.log" && echo "PASS plays $kind" || { echo "FAIL plays $kind"; bad=1; }; done
+for kind in live mp4 mkv; do grep -qE "TEST item=.* phase=playing position=([1-9]|0\.[5-9])" "shots/play-$kind.log" && echo "PASS plays $kind" || { echo "FAIL plays $kind"; bad=1; }; done
 exit $bad
