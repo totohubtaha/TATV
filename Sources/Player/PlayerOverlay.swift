@@ -11,6 +11,7 @@ struct VideoSurface: UIViewRepresentable {
 /// One video surface for every size. It never leaves the hierarchy, so playback and Picture in Picture survive resizing.
 struct PlayerOverlay: View {
     @Environment(PlayerSession.self) private var player
+    @Environment(WatchRoom.self) private var room
     @State private var drag: CGFloat = 0
 
     var body: some View {
@@ -20,21 +21,38 @@ struct PlayerOverlay: View {
                 let miniSize = CGSize(width: 208, height: 117)
                 let full = CGSize(width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing,
                                   height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
+                let split = room.active && room.chatOpen && player.presentation == .full
+                let tall = full.height > full.width
+                let side = min(360, full.width * 0.42)
+                // The video keeps the top (portrait) or the left (landscape) while chat takes the rest.
+                let video = !split ? full : tall ? CGSize(width: full.width, height: full.height * 0.42) : CGSize(width: full.width - side, height: full.height)
+                let chat = tall ? CGSize(width: full.width, height: full.height - video.height) : CGSize(width: side, height: full.height)
+                let insets = !split ? geo.safeAreaInsets : tall ? EdgeInsets(top: geo.safeAreaInsets.top, leading: 0, bottom: 8, trailing: 0)
+                    : EdgeInsets(top: geo.safeAreaInsets.top, leading: geo.safeAreaInsets.leading, bottom: 18, trailing: 8)
                 ZStack {
                     if player.presentation == .full { Color.black.opacity(1 - Double(min(drag, 300)) / 420).ignoresSafeArea() }
                     ZStack {
                         VideoSurface(host: player.host)
-                        if player.presentation == .full { PlayerControls(insets: geo.safeAreaInsets, drag: $drag) }
+                        if player.presentation == .full { PlayerControls(insets: insets, drag: $drag) }
                         if mini { MiniControls() }
+                        if room.active, player.presentation != .hidden { ReactionsLayer() }
                     }
-                    .frame(width: mini ? miniSize.width : full.width, height: mini ? miniSize.height : full.height)
+                    .frame(width: mini ? miniSize.width : video.width, height: mini ? miniSize.height : video.height)
                     .clipShape(RoundedRectangle(cornerRadius: mini ? 22 : drag > 0 ? 34 : 0, style: .continuous))
                     .shadow(color: .black.opacity(mini ? 0.5 : 0), radius: 18, y: 8)
                     .scaleEffect(mini ? 1 : 1 - min(drag, 400) / 1600)
                     .offset(y: mini ? 0 : drag)
                     .position(mini ? CGPoint(x: geo.size.width - miniSize.width / 2 - 14, y: geo.size.height - miniSize.height / 2 - 66)
-                                   : CGPoint(x: geo.size.width / 2 + (geo.safeAreaInsets.trailing - geo.safeAreaInsets.leading) / 2,
-                                             y: geo.size.height / 2 + (geo.safeAreaInsets.bottom - geo.safeAreaInsets.top) / 2))
+                                   : CGPoint(x: video.width / 2 - geo.safeAreaInsets.leading, y: video.height / 2 - geo.safeAreaInsets.top))
+                    if split {
+                        ChatPanel(compact: true)
+                            .padding(.top, tall ? 8 : max(geo.safeAreaInsets.top, 12)).padding(.bottom, geo.safeAreaInsets.bottom)
+                            .padding(.trailing, tall ? 0 : geo.safeAreaInsets.trailing)
+                            .frame(width: chat.width, height: chat.height)
+                            .background(TA.ground)
+                            .position(x: full.width - chat.width / 2 - geo.safeAreaInsets.leading, y: full.height - chat.height / 2 - geo.safeAreaInsets.top)
+                            .transition(.move(edge: tall ? .bottom : .trailing).combined(with: .opacity))
+                    }
                 }
                 .opacity(player.presentation == .hidden ? 0.011 : 1)
                 .allowsHitTesting(player.presentation != .hidden)
@@ -44,6 +62,7 @@ struct PlayerOverlay: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .animation(.smooth(duration: 0.35), value: player.presentation)
+        .animation(.smooth(duration: 0.3), value: room.chatOpen)
         .animation(.smooth(duration: 0.25), value: player.item == nil)
         .statusBarHidden(player.presentation == .full)
         .persistentSystemOverlays(player.presentation == .full ? .hidden : .automatic)
@@ -95,6 +114,8 @@ struct PlayerControls: View {
     @State private var hintTask: Task<Void, Never>?
     @State private var speeding = false
     @State private var channels = false
+    @State private var roomSheet = false
+    @Environment(WatchRoom.self) private var room
     private enum DragMode { case brightness, volume, dismiss, ignore }
 
     var body: some View {
@@ -113,7 +134,7 @@ struct PlayerControls: View {
                         .padding(.leading, max(insets.leading, 16)).padding(.trailing, max(insets.trailing, 16))
                     }
                     .transition(.opacity)
-                    if player.phase == .failed { failure } else { center.transition(.opacity) }
+                    if player.phase == .failed { failure } else if player.followsHost { hostNote.transition(.opacity) } else { center.transition(.opacity) }
                 } else if player.phase == .loading { ProgressView().controlSize(.large).tint(.white) }
                 hints
             }
@@ -124,6 +145,7 @@ struct PlayerControls: View {
         .onChange(of: player.phase) { if player.phase == .playing { scheduleHide() } else if player.phase != .loading { visible = true } }
         .onChange(of: player.item?.id) { visible = true; scheduleHide() }
         .sheet(isPresented: $channels) { ChannelDrawer() }
+        .sheet(isPresented: $roomSheet) { RoomSheet() }
         .onDisappear { hideTask?.cancel() }
     }
 
@@ -138,6 +160,12 @@ struct PlayerControls: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading).shadow(radius: 6)
             HStack(spacing: 0) {
+                bare(room.active ? "bubble.left.and.bubble.right.fill" : "person.2", room.active ? L("الشات", "Chat") : L("مشاهدة مع الأصدقاء", "Watch together")) {
+                    if room.active { room.chatOpen.toggle() } else { roomSheet = true }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if room.unread > 0 { Text(verbatim: "\(min(room.unread, 99))").font(.caption2.bold()).padding(.horizontal, 5).background(TA.live, in: Capsule()).offset(x: -2, y: 5).allowsHitTesting(false) }
+                }
                 bare("pip.enter", L("نافذة عائمة", "Picture in Picture")) { player.togglePictureInPicture() }
                 if player.engineKind == .apple { RoutePicker().frame(width: 44, height: 46).accessibilityLabel("AirPlay") }
                 more
@@ -148,7 +176,8 @@ struct PlayerControls: View {
 
     private var more: some View {
         Menu {
-            if player.item?.isLive == false {
+            if room.active { Button(L("إدارة الغرفة", "Manage room"), systemImage: "person.2") { roomSheet = true } }
+            if player.item?.isLive == false, !player.followsHost {
                 Menu(L("السرعة", "Speed"), systemImage: "gauge.with.needle") {
                     ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { value in
                         Toggle("\(value.formatted())×", isOn: Binding(get: { player.rate == value }, set: { _ in player.setRate(value) }))
@@ -201,6 +230,14 @@ struct PlayerControls: View {
         }
     }
 
+    private var hostNote: some View {
+        HStack(spacing: 10) {
+            if player.phase == .loading { ProgressView().tint(.white) } else { Image(systemName: "crown.fill").foregroundStyle(TA.star) }
+            Text(L("صاحب الغرفة يتحكم بالتشغيل", "The host controls playback")).font(.subheadline.weight(.semibold))
+        }
+        .padding(.horizontal, 18).frame(height: 46).glass(Capsule()).allowsHitTesting(false)
+    }
+
     private var bottom: some View {
         HStack(spacing: 12) {
             if player.item?.isLive == true {
@@ -210,7 +247,7 @@ struct PlayerControls: View {
                 }
                 .padding(.horizontal, 16).frame(height: 46).glass(Capsule())
                 Spacer()
-                if player.queue.count > 1 { round("list.bullet", L("القنوات", "Channels")) { channels = true } }
+                if player.queue.count > 1, !player.followsHost { round("list.bullet", L("القنوات", "Channels")) { channels = true } }
             } else {
                 HStack(spacing: 12) {
                     Text(clock(scrub ?? player.position)).font(.footnote.weight(.semibold)).monospacedDigit()
@@ -221,12 +258,12 @@ struct PlayerControls: View {
                             scheduleHide()
                         }
                     }
-                    .tint(TA.accent).disabled(player.duration <= 0)
+                    .tint(TA.accent).disabled(player.duration <= 0 || player.followsHost)
                     .accessibilityLabel(L("موضع التشغيل", "Playback position"))
                     Text(clock(player.duration)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(.white.opacity(0.75))
                 }
                 .padding(.horizontal, 18).frame(height: 56).glass(Capsule(), interactive: true)
-                if player.item?.kind == .episode, player.hasNext { round("forward.end.fill", L("الحلقة التالية", "Next episode")) { player.step(1) } }
+                if player.item?.kind == .episode, player.hasNext, !player.followsHost { round("forward.end.fill", L("الحلقة التالية", "Next episode")) { player.step(1) } }
             }
             if UIDevice.current.userInterfaceIdiom == .phone {
                 round("rotate.right", L("تدوير الشاشة", "Rotate")) { Rotation.request(landscape ? .portrait : .landscapeRight) }
@@ -280,7 +317,7 @@ struct PlayerControls: View {
         Color.clear.contentShape(Rectangle())
             .gesture(
                 SpatialTapGesture(count: 2).onEnded { tap in
-                    guard player.item?.isLive == false else { player.fill.toggle(); return }
+                    guard player.item?.isLive == false, !player.followsHost else { player.fill.toggle(); return }
                     let forward = tap.location.x > size.width / 2
                     player.skip(forward ? 10 : -10)
                     skipHint = (skipHint > 0) == forward && skipHint != 0 ? skipHint + (forward ? 10 : -10) : (forward ? 10 : -10)
@@ -316,7 +353,7 @@ struct PlayerControls: View {
             )
             .simultaneousGesture(MagnifyGesture().onEnded { player.fill = $0.magnification > 1 })
             .onLongPressGesture(minimumDuration: 0.45, perform: {
-                if player.item?.isLive == false, player.isPlaying { speeding = true; player.engine?.setRate(2) }
+                if player.item?.isLive == false, player.isPlaying, !player.followsHost { speeding = true; player.engine?.setRate(2) }
             }, onPressingChanged: { pressing in
                 if !pressing, speeding { speeding = false; player.engine?.setRate(player.rate) }
             })

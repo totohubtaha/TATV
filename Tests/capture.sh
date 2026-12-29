@@ -31,9 +31,23 @@ shot english 18 $S -startTab home -language en
 shot play-live 25 $S -testPlay live
 shot play-mp4 25 $S -testPlay mp4
 shot play-mkv 28 $S -testPlay mkv
+# Watch room, both ways round. The friend is a separate program on the real relays.
+ROOM=$(LC_ALL=C tr -dc '2-9A-HJ-NP-Z' </dev/urandom | head -c 12)
+./friend guest "$ROOM" 45 > shots/friend-guest.log 2>&1 & F=$!
+shot room-host 22 $S -testRoom "$ROOM" -testRole host -testPlay mp4
+wait $F
+ROOM=$(LC_ALL=C tr -dc '2-9A-HJ-NP-Z' </dev/urandom | head -c 12)
+limit 20 xcrun simctl terminate "$UDID" $ID 2>/dev/null
+shot_guest() { shot room-guest 30 $S -testRoom "$ROOM" -testRole guest; }
+./friend host "$ROOM" 55 > shots/friend-host.log 2>&1 & F=$!
+shot_guest; wait $F
 xcrun simctl terminate "$UDID" $ID 2>/dev/null
 cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
 grep -hE "TEST|Fatal|error" shots/*.log | tail -80
 bad=0
 for kind in live mp4 mkv; do grep -qE "TEST item=.* phase=playing position=([1-9]|0\.[5-9])" "shots/play-$kind.log" && echo "PASS plays $kind" || { echo "FAIL plays $kind"; bad=1; }; done
+cat shots/friend-*.log
+for r in guest host; do grep -q "^PASS" "shots/friend-$r.log" || bad=1; done
+# As a guest the app must have opened the host's movie, played it, and paused with it near 0:15.
+grep -qE "TEST room .*item=ليل الكريستال playing=1" shots/room-guest.log && grep -qE "TEST room .*item=ليل الكريستال playing=0 position=1[4-6]" shots/room-guest.log && echo "PASS follows host" || { echo "FAIL follows host"; bad=1; }
 exit $bad

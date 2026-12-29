@@ -21,6 +21,7 @@ jobs:
           python3 Tests/mock/server.py 8099 > mock.log 2>&1 &
           sleep 2
           xcrun swiftc -O -swift-version 5 Sources/Core/*.swift Tests/main.swift -o coretest && ./coretest
+          xcrun swiftc -swift-version 5 Sources/Core/*.swift Tests/room/main.swift -o friend
       - name: Archive without signing
         run: |
           set -o pipefail

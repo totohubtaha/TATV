@@ -4,6 +4,7 @@ import SwiftUI
 struct TATVApp: App {
     @State private var app = AppModel()
     @State private var player = PlayerSession()
+    @State private var room = WatchRoom()
     @AppStorage("language") private var language = AppLanguage.current.rawValue
 
     var body: some Scene {
@@ -12,12 +13,14 @@ struct TATVApp: App {
                 .id(language)
                 .environment(app)
                 .environment(player)
+                .environment(room)
+                .task { room.attach(app: app, player: player) }
                 .environment(\.locale, AppLanguage.current.locale)
                 .environment(\.layoutDirection, AppLanguage.current == .arabic ? .rightToLeft : .leftToRight)
                 .preferredColorScheme(.dark)
                 .tint(TA.accent)
                 #if DEBUG
-                .task { await TestHooks.run(app: app, player: player) }
+                .task { await TestHooks.run(app: app, player: player, room: room) }
                 #endif
         }
     }
@@ -58,12 +61,26 @@ struct MainTabs: View {
 /// Lets the automated run sign in to the mock panel and open a screen. Not part of release builds.
 @MainActor
 enum TestHooks {
-    static func run(app: AppModel, player: PlayerSession) async {
+    static func run(app: AppModel, player: PlayerSession, room: WatchRoom) async {
         let d = UserDefaults.standard
         guard let server = d.string(forKey: "testServer") else { return }
         do { try await app.signIn(name: "Demo", address: server, username: "demo", password: "p@ss/1") } catch { print("TEST login failed", error); return }
         for _ in 0..<40 where app.movies.state != .ready || app.live.state != .ready { try? await Task.sleep(for: .milliseconds(250)) }
         NSLog("TEST live=%@ movies=%@ shows=%@", "\(app.live.state)", "\(app.movies.state)", "\(app.shows.state)")
+        room.attach(app: app, player: player)
+        if let code = d.string(forKey: "testRoom") {
+            room.name = "TA"
+            if d.string(forKey: "testRole") == "host" { room.create(code: code) } else { room.join(code) }
+            room.chatOpen = true
+            Task {
+                for _ in 0..<45 {
+                    try? await Task.sleep(for: .seconds(1))
+                    NSLog("TEST room connected=%d members=%d chat=%@ item=%@ playing=%d position=%.1f", room.connected ? 1 : 0, room.members.count,
+                          room.lines.last { !$0.notice }?.text ?? "none", player.item?.title ?? "none", player.isPlaying ? 1 : 0, player.position)
+                    if room.connected, room.members.count > 1, !room.lines.contains(where: { $0.from == room.me }) { room.say("أهلًا! جاهزين؟ 🍿") }
+                }
+            }
+        }
         switch d.string(forKey: "testPlay") {
         case "live": if let c = app.live.snapshot.items.first { player.play(c.playItem, queue: app.live.snapshot.items.map(\.playItem), app: app) }
         case "mp4", "mkv":

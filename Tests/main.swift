@@ -45,6 +45,17 @@ for source in [s[0], s[1], good.sources(for: PlayItem(kind: .catchup, streamID: 
     let (_, r) = try await URLSession.shared.data(from: source.url)
     check((r as? HTTPURLResponse)?.statusCode == 200, "reachable \(source.url.pathExtension) \(source.url.pathComponents[1])")
 }
+// Watch rooms
+var wire = MQTT.publish("a/b", Data(repeating: 7, count: 300)) + Data([0x20, 2, 0, 0]) + Data([0x90, 3, 0, 1, 0])
+let tail = wire.suffix(3); wire.removeLast(3)
+let first = MQTT.parse(&wire)
+check(first == [.message(topic: "a/b", body: Data(repeating: 7, count: 300)), .connected(true)] && wire.count == 2, "relay packets, one cut short")
+wire.append(tail)
+check(MQTT.parse(&wire) == [.subscribed(true)] && wire.isEmpty, "cut packet completes")
+var junk = Data([0x30, 0xFF, 0xFF, 0xFF, 0xFF, 0x01]); check(MQTT.parse(&junk) == nil, "malformed packet refused")
+let code = RoomCode.random()
+check(RoomCode.clean("تعال! الكود: \(RoomCode.pretty(code).lowercased())") == code && RoomCode.clean("ABCD-EFGH") == nil, "room code in an invitation")
+check(RoomMatch.find("crystal  NIGHT", id: 1, sameProvider: false, in: movies)?.id == 500 && RoomMatch.find("x", id: 501, sameProvider: true, in: movies)?.id == 501 && RoomMatch.find("nope", id: 501, sameProvider: false, in: movies) == nil, "title matching")
 // Large catalogue
 let many = try JSONSerialization.data(withJSONObject: (1...60000).map { ["stream_id": $0, "name": "Movie Title \($0)", "category_id": "\($0 % 90)", "stream_icon": "http://x/\($0).jpg"] as [String: Any] })
 let t0 = Date(); let big = CatalogSnapshot<Movie>(categories: Data("[]".utf8), items: many); let t1 = Date()

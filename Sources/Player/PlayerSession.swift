@@ -18,6 +18,9 @@ final class PlayerSession {
     private(set) var engineKind: EngineKind = .apple
     private(set) var rate: Float = 1
     private(set) var sleepAt: Date?
+    /// In a watch room only the host decides; this device repeats what the host does.
+    var followsHost = false
+    private(set) var interrupted = false
     var presentation: Presentation = .hidden
     var fill = false { didSet { host.fill = fill } }
 
@@ -45,7 +48,10 @@ final class PlayerSession {
         center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             let began = raw == AVAudioSession.InterruptionType.began.rawValue
-            MainActor.assumeIsolated { if began { self?.pause() } }
+            MainActor.assumeIsolated {
+                self?.interrupted = began
+                if began { self?.pause() }
+            }
         }
     }
 
@@ -56,7 +62,7 @@ final class PlayerSession {
 
     // MARK: Control
 
-    func play(_ item: PlayItem, queue: [PlayItem] = [], app: AppModel, fromStart: Bool = false, keepSize: Bool = false) {
+    func play(_ item: PlayItem, queue: [PlayItem] = [], app: AppModel, fromStart: Bool = false, keepSize: Bool = false, startAt: Double? = nil) {
         guard let client = app.client else { return }
         saveProgress(force: true)
         self.app = app
@@ -64,6 +70,7 @@ final class PlayerSession {
         self.queue = queue.isEmpty ? [item] : queue
         let saved = app.history(for: item.id)
         resumeAt = fromStart || item.isLive || saved?.isFinished == true ? 0 : max((saved?.position ?? 0) - 3, 0)
+        if let startAt { resumeAt = startAt }
         position = resumeAt
         duration = saved?.duration ?? 0
         rate = 1
@@ -79,7 +86,7 @@ final class PlayerSession {
     }
 
     func step(_ offset: Int) {
-        guard let app, let index, queue.count > 1 else { return }
+        guard !followsHost, let app, let index, queue.count > 1 else { return }
         var next = index + offset
         if item?.isLive == true { next = (next + queue.count) % queue.count }
         guard queue.indices.contains(next) else { return }
@@ -88,7 +95,11 @@ final class PlayerSession {
 
     func retry() { cycles = 0; resumeAt = item?.isLive == true ? 0 : position; start(0) }
 
-    func toggle() { isPlaying ? pause() : resume() }
+    /// The viewer's own play button. A follower may only retry a stream that failed.
+    func toggle() {
+        if followsHost, phase != .failed { return }
+        isPlaying ? pause() : resume()
+    }
     func pause() { wantsPlayback = false; engine?.pause() }
     func resume() {
         wantsPlayback = true
@@ -106,7 +117,7 @@ final class PlayerSession {
         engine?.seek(to: target)
         updateNowPlaying()
     }
-    func skip(_ seconds: Double) { if item?.isLive == false, duration > 0 { seek(to: position + seconds) } }
+    func skip(_ seconds: Double) { if !followsHost, item?.isLive == false, duration > 0 { seek(to: position + seconds) } }
     func setRate(_ value: Float) { rate = value; engine?.setRate(value); updateNowPlaying() }
     func togglePictureInPicture() {
         inPictureInPicture ? engine?.stopPictureInPicture() : engine?.startPictureInPicture()
@@ -242,7 +253,7 @@ final class PlayerSession {
             if item?.isLive == true { recover(); return }
             position = duration
             saveProgress(force: true)
-            if hasNext, item?.kind == .episode, UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true { step(1) } else { phase = .ended }
+            if hasNext, !followsHost, item?.kind == .episode, UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true { step(1) } else { phase = .ended }
         case .failed: recover()
         case .pictureInPicture(let active):
             inPictureInPicture = active
@@ -267,8 +278,8 @@ final class PlayerSession {
                 return .success
             }
         }
-        on(remote.playCommand) { s, _ in s.resume() }
-        on(remote.pauseCommand) { s, _ in s.pause() }
+        on(remote.playCommand) { s, _ in if !s.followsHost { s.resume() } }
+        on(remote.pauseCommand) { s, _ in if !s.followsHost { s.pause() } }
         on(remote.togglePlayPauseCommand) { s, _ in s.toggle() }
         on(remote.nextTrackCommand) { s, _ in s.step(1) }
         on(remote.previousTrackCommand) { s, _ in s.step(-1) }
@@ -277,7 +288,7 @@ final class PlayerSession {
         on(remote.skipForwardCommand) { s, _ in s.skip(10) }
         on(remote.skipBackwardCommand) { s, _ in s.skip(-10) }
         on(remote.changePlaybackPositionCommand) { s, e in
-            if let e = e as? MPChangePlaybackPositionCommandEvent { s.seek(to: e.positionTime) }
+            if !s.followsHost, let e = e as? MPChangePlaybackPositionCommandEvent { s.seek(to: e.positionTime) }
         }
     }
     private func updateNowPlaying() {

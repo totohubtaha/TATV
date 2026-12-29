@@ -5,6 +5,8 @@ struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(PlayerSession.self) private var player
     @State private var settings = false
+    @State private var roomSheet = false
+    @Environment(WatchRoom.self) private var room
     @State private var latestMovies: [Movie] = []
     @State private var topMovies: [Movie] = []
     @State private var latestShows: [Show] = []
@@ -45,6 +47,11 @@ struct HomeView: View {
                     .padding(.horizontal, 6)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button { roomSheet = true } label: { Image(systemName: "person.2.fill") }
+                        .tint(room.active ? TA.accent : TA.text)
+                        .accessibilityLabel(L("مشاهدة مع الأصدقاء", "Watch together"))
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { settings = true } label: { Image(systemName: "gearshape.fill") }.accessibilityLabel(L("الإعدادات", "Settings"))
                 }
             }
@@ -52,6 +59,7 @@ struct HomeView: View {
             .mediaDestinations()
         }
         .sheet(isPresented: $settings) { SettingsView() }
+        .sheet(isPresented: $roomSheet) { RoomSheet() }
         .task(id: app.movies.snapshot.items.count) {
             let items = app.movies.snapshot.items
             (latestMovies, topMovies) = await Task.detached {

@@ -290,6 +290,8 @@ struct PlayItem: Codable, Hashable, Identifiable, Sendable {
     var artwork: String?
     var ext: String = ""
     var showID: Int?
+    var season: Int?
+    var number: Int?
     var catchupStart: String?
     var catchupMinutes: Int?
 

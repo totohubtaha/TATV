@@ -221,6 +221,6 @@ extension Show {
     func playItem(_ e: Episode) -> PlayItem {
         PlayItem(kind: .episode, streamID: e.id, title: name,
                  subtitle: L("الموسم \(e.season) · الحلقة \(e.number)", "Season \(e.season) · Episode \(e.number)"),
-                 artwork: poster, ext: e.ext, showID: id)
+                 artwork: poster, ext: e.ext, showID: id, season: e.season, number: e.number)
     }
 }
