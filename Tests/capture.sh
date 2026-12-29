@@ -37,6 +37,7 @@ shot themes 9 $S -testOpen themes -theme violet
 shot movie 12 $S -testOpen movie
 shot guide 12 $S -testOpen guide -theme emerald
 shot bein 12 $S -testOpen bein
+shot night 14 $S -testOpen night
 shot live 14 $S -startTab live
 shot movies 18 $S -startTab movies
 shot shows 14 $S -startTab shows
@@ -54,6 +55,10 @@ shot play-mp4 25 $S -testPlay mp4
 shot play-mkv 28 $S -testPlay mkv
 shot download 34 $S -testPlay download
 shot downloads 9 $S -testOpen downloads
+shot play-twin 22 $S -testPlay twin
+shot fun 62 $S -testFun 1
+shot recap 9 $S -testOpen recap
+shot mine 8 $S -testOpen mine
 ;;
 room)
 shot warm-up 8 $S # The first launch on a cold simulator is slow.
@@ -74,10 +79,13 @@ cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
 grep -hE "TEST|Fatal|error" shots/*.log | tail -80
 case $PART in
 screens)
+grep -q "TEST night picks=3" shots/night.log && echo "PASS tonight" || { echo "FAIL tonight"; bad=1; }
 grep -qE "TEST font=Arial" shots/font.log && echo "PASS typeface loads" || { echo "FAIL typeface"; bad=1; }
 grep -q "TEST profiles apart=1 back=1 saved=1" shots/profiles.log && echo "PASS profiles" || { echo "FAIL profiles"; bad=1; }
 ;;
 playback)
+grep -qE "TEST item=Crystal One HD .* phase=playing" shots/play-twin.log && echo "PASS switches a dead channel" || { echo "FAIL twin"; bad=1; }
+grep -qE "TEST fun queue=[1-9][0-9]* moved=1 counted=1 finished=[1-9]" shots/fun.log && echo "PASS personal channel and recap" || { echo "FAIL fun"; bad=1; }
 for kind in live mp4 mkv; do grep -qE "TEST item=.* phase=playing position=([1-9]|0\.[5-9])" "shots/play-$kind.log" && echo "PASS plays $kind" || { echo "FAIL plays $kind"; bad=1; }; done
 grep -q "TEST download saved=1" shots/download.log && grep -qE "TEST offline phase=playing position=[1-9]" shots/download.log && echo "PASS download plays offline" || { echo "FAIL download"; bad=1; }
 ;;

@@ -19,6 +19,7 @@ struct HomeView: View {
                     jump
                     NetworkShelf()
                     if !latestMovies.isEmpty { Billboard(movies: Array(latestMovies.filter { $0.poster != nil }.prefix(8))) }
+                    FunShelf()
                     if !app.continueWatching.isEmpty { continueRow }
                     if !app.downloads.isEmpty {
                         NavigationLink { DownloadsView() } label: {
@@ -367,5 +368,8 @@ extension View {
             .navigationDestination(for: Show.self) { ShowDetail(show: $0) }
             .navigationDestination(for: Channel.self) { GuideView(channel: $0) }
             .navigationDestination(for: Network.self) { NetworkView(network: $0) }
+            .navigationDestination(for: FunRoute.self) { route in
+                switch route { case .night: NightView(); case .recap: RecapView(); case .mine: MyChannelsView() }
+            }
     }
 }

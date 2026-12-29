@@ -21,6 +21,15 @@ final class PlayerSession {
     /// In a watch room only the host decides; this device repeats what the host does.
     var followsHost = false
     private(set) var interrupted = false
+    /// Set for personal channels: whatever ends, the next item starts.
+    private(set) var continuous = false
+    /// A short message shown over the video.
+    private(set) var notice: String?
+    @ObservationIgnored private var tried = Set<Int>()
+    @ObservationIgnored private var changingTwin = false
+    @ObservationIgnored private var stall: Task<Void, Never>?
+    @ObservationIgnored private var watched = 0.0
+    @ObservationIgnored private var lastTick: Date?
     /// True once the clock has moved a few times. Pausing earlier can leave the screen black.
     @ObservationIgnored private(set) var hasPicture = false
     @ObservationIgnored private var ticks = 0
@@ -65,9 +74,12 @@ final class PlayerSession {
 
     // MARK: Control
 
-    func play(_ item: PlayItem, queue: [PlayItem] = [], app: AppModel, fromStart: Bool = false, keepSize: Bool = false, startAt: Double? = nil) {
+    func play(_ item: PlayItem, queue: [PlayItem] = [], app: AppModel, fromStart: Bool = false, keepSize: Bool = false, startAt: Double? = nil, continuous: Bool = false) {
         guard let client = app.client else { return }
         saveProgress(force: true)
+        flushWatch()
+        self.continuous = continuous
+        if !changingTwin { tried = []; notice = nil }
         self.app = app
         self.item = item
         self.queue = queue.isEmpty ? [item] : queue
@@ -97,7 +109,7 @@ final class PlayerSession {
         var next = index + offset
         if item?.isLive == true { next = (next + queue.count) % queue.count }
         guard queue.indices.contains(next) else { return }
-        play(queue[next], queue: queue, app: app, keepSize: true)
+        play(queue[next], queue: queue, app: app, keepSize: true, continuous: continuous)
     }
 
     func retry() { cycles = 0; resumeAt = item?.isLive == true ? 0 : position; start(0) }
@@ -132,6 +144,10 @@ final class PlayerSession {
 
     func close() {
         saveProgress(force: true)
+        flushWatch()
+        clearStall()
+        continuous = false
+        notice = nil
         generation += 1
         watchdog?.cancel()
         artworkTask?.cancel()
@@ -166,9 +182,61 @@ final class PlayerSession {
         if auto, engineKind == .vlc, isPlaying, presentation == .full, !inPictureInPicture { engine?.startPictureInPicture() }
     }
 
+    // MARK: Watch time and opening titles
+
+    private func countWatch() {
+        let now = Date()
+        // Long gaps are pauses, stalls or a suspended app, not watching.
+        if phase == .playing, let lastTick, now.timeIntervalSince(lastTick) < 3 { watched += now.timeIntervalSince(lastTick) }
+        lastTick = now
+        if watched >= 20 { flushWatch() }
+    }
+    private func flushWatch() {
+        if let item, let app, watched >= 1 { app.addWatch(watched, item) }
+        watched = 0
+        lastTick = nil
+    }
+    private var intro: IntroMark? { item?.kind == .episode ? item?.showID.flatMap { app?.user.intros[$0] } : nil }
+    /// Where to jump when the opening titles are playing now.
+    var introEnd: Double? { intro.flatMap { $0.contains(position) ? $0.end : nil } }
+    var hasIntro: Bool { intro != nil }
+    func markIntro(end: Bool) {
+        guard let show = item?.showID, let app else { return }
+        var mark = intro ?? IntroMark(start: 0, end: 0)
+        if end { mark.end = position; if mark.start >= position { mark.start = 0 } } else { mark.start = position; if mark.end <= position { mark.end = 0 } }
+        app.setIntro(show, mark)
+        say(end ? L("تم. الحلقات الجاية يطلع لك زر «تخطي المقدمة».", "Done. The next episodes will offer “Skip intro”.") : L("تم. الآن حدد نهاية المقدمة.", "Done. Now mark where the intro ends."))
+    }
+    func clearIntro() { if let show = item?.showID { app?.setIntro(show, nil) } }
+    func skipIntro() { if let introEnd { seek(to: introEnd) } }
+
+    private func say(_ text: String) {
+        notice = text
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            if self?.notice == text { self?.notice = nil }
+        }
+    }
+
     // MARK: Loading and recovery
 
+    /// Moves to the same channel in another quality when this one is down.
+    private func playTwin() -> Bool {
+        guard let item, item.isLive, !followsHost, let app, UserDefaults.standard.object(forKey: "autoTwin") as? Bool ?? true else { return false }
+        tried.insert(item.streamID)
+        guard let twin = ChannelTwin.find(item.streamID, tried: tried, in: app.live.snapshot)?.playItem else { return false }
+        let list = queue.contains { $0.id == twin.id } ? queue : queue.map { $0.id == item.id ? twin : $0 }
+        changingTwin = true
+        play(twin, queue: list, app: app, keepSize: true)
+        changingTwin = false
+        say(L("علّقت القناة، فحوّلناك إلى \(twin.title)", "That stream was down, so we switched to \(twin.title)"))
+        return true
+    }
+
+    private func clearStall() { stall?.cancel(); stall = nil }
+
     private func start(_ index: Int) {
+        clearStall()
         guard sources.indices.contains(index), let item else { phase = .failed; return }
         generation += 1
         let token = generation
@@ -213,9 +281,13 @@ final class PlayerSession {
             delayedStart(sourceIndex, after: .seconds(1))
         } else if sourceIndex + 1 < sources.count {
             start(sourceIndex + 1)
+        } else if playTwin() {
+            return
         } else if item.isLive, cycles < 2 {
             cycles += 1
             delayedStart(0, after: .seconds(2))
+        } else if continuous, !followsHost, (index ?? queue.count) + 1 < queue.count {
+            step(1)
         } else {
             generation += 1
             watchdog?.cancel()
@@ -242,6 +314,7 @@ final class PlayerSession {
     private func handle(_ event: EngineEvent) {
         switch event {
         case .playing:
+            clearStall()
             if !hasPlayed { hasPlayed = true; if rate != 1 { engine?.setRate(rate) } }
             phase = .playing
             host.refresh()
@@ -250,9 +323,21 @@ final class PlayerSession {
             phase = .paused
             saveProgress(force: true)
             updateNowPlaying()
-        case .buffering: if phase != .loading { phase = .loading }
+        case .buffering:
+            if phase != .loading { phase = .loading }
+            // A live channel frozen this long isn't coming back by itself.
+            if item?.isLive == true, hasPlayed, stall == nil {
+                let token = generation
+                stall = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(12))
+                    guard let self, !Task.isCancelled else { return }
+                    self.stall = nil
+                    if self.generation == token, self.phase == .loading, self.wantsPlayback { self.recover() }
+                }
+            }
         case .time(let time, let length):
             if hasPlayed, time > 0, time != position { ticks += 1; hasPicture = ticks >= 3 }
+            countWatch()
             // The first ticks after a resume can still report zero.
             if hasPlayed || time > 0 { position = time }
             if length > 0 { duration = length }
@@ -263,7 +348,8 @@ final class PlayerSession {
             if item?.isLive == true { recover(); return }
             position = duration
             saveProgress(force: true)
-            if hasNext, !followsHost, item?.kind == .episode, UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true { step(1) } else { phase = .ended }
+            if let item, let app { app.markFinished(item) }
+            if hasNext, !followsHost, continuous || item?.kind == .episode && UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true { step(1) } else { phase = .ended }
         case .failed: recover()
         case .pictureInPicture(let active):
             inPictureInPicture = active

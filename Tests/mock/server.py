@@ -11,7 +11,7 @@ CATS = {"live": ["عام | General", "رياضة | Sports", "أخبار | News",
         "vod": ["أفلام عربية", "Action", "Drama", "4K"], "series": ["مسلسلات عربية", "Sci-Fi", "Comedy"]}
 BRANDS = [("##### BEIN SPORTS #####", "2"), ("AR: beIN SPORTS 10 HD", "2"), ("AR: beIN SPORTS 2 HD", "2"), ("AR: beIN SPORTS 1 HD", "2"), ("AR: beIN SPORTS 1 4K", "2"),
           ("AR|beIN-SPORTS 1 FHD", "2"), ("BeIN Movies 1", "1"), ("بي إن سبورت الإخبارية", "2"), ("OSN Movies Action HD", "5"), ("Yahala HD", "5"), ("OSN Yahala FHD", "1"),
-          ("UK: Sky Sports Main Event FHD", "2"), ("UK: Sky Sports F1 4K", "2"), ("SKY SPORT Football", "2"), ("Sky News", "3"), ("Human Being TV", "1")]
+          ("UK: Sky Sports Main Event FHD", "2"), ("UK: Sky Sports F1 4K", "2"), ("SKY SPORT Football", "2"), ("Sky News", "3"), ("Human Being TV", "1"), ("Crystal One FHD", "1"), ("Crystal One HD", "1")]
 MOVIES = ["Crystal Night", "ليل الكريستال", "Blue Harbor", "The Quiet Signal", "مدينة الضوء", "Northern Line",
           "Paper Moons", "Glass Garden", "صمت البحر", "Second Orbit", "Afterglow", "Velvet Static"]
 SHOWS = ["Deep Signal", "حارة القمر", "Orbit Nine", "Low Tide", "بيت الريح", "Night Shift"]
@@ -99,6 +99,7 @@ class H(BaseHTTPRequestHandler):
         if parts[0] in ("live", "movie", "series", "timeshift"):
             if "seg" in parts: return self.file("hls/" + parts[-1], "video/mp2t")
             if parts[1:3] != [USER, PASS]: return self.send(b"", "text/plain", 403)
+            if parts[0] == "live" and parts[3].split(".")[0] == "116": return self.send(b"", "text/plain", 404) # a channel that is down
             ext = p.rsplit(".", 1)[-1]
             if ext == "m3u8":
                 text = open(os.path.join(HERE, "hls/live.m3u8")).read().replace("\ns", f"\n{BASE}/live/seg/s")

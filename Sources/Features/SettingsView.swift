@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage("preferVLC") private var preferVLC = false
     @AppStorage("autoPiP") private var autoPiP = true
     @AppStorage("autoNext") private var autoNext = true
+    @AppStorage("autoTwin") private var autoTwin = true
     @State private var adding = false
     @Environment(AppLock.self) private var lock
     @State private var lockProblem = false
@@ -69,6 +70,7 @@ struct SettingsView: View {
                 Section {
                     Toggle(L("نافذة عائمة عند الخروج (PiP)", "Picture in Picture when leaving"), isOn: $autoPiP)
                     Toggle(L("تشغيل الحلقة التالية تلقائيًا", "Play the next episode automatically"), isOn: $autoNext)
+                    Toggle(L("بدّل القناة تلقائيًا إذا علّقت", "Switch channel automatically when one is down"), isOn: $autoTwin)
                     Toggle(L("استخدم محرك VLC دائمًا", "Always use the VLC engine"), isOn: $preferVLC)
                 } header: { FormHead(L("المشغل", "Player")) } footer: {
                     Text(L("المحرك يُختار تلقائيًا. فعّل VLC فقط إذا واجهت مشاكل في التشغيل.", "The engine is chosen automatically. Turn on VLC only if you have playback problems.")).font(.ta(.footnote)) }

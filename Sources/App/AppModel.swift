@@ -77,6 +77,9 @@ struct UserData: Codable {
     var hiddenChannels = Set<String>()
     var hiddenMovies = Set<String>()
     var hiddenShows = Set<String>()
+    var stats = WatchStats()
+    var mine: [MyChannel] = []
+    var intros: [Int: IntroMark] = [:]
 
     init() {}
     /// Tolerates files written by older versions, so an update never loses favourites.
@@ -89,6 +92,9 @@ struct UserData: Codable {
         hiddenChannels = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenChannels) ?? []
         hiddenMovies = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenMovies) ?? []
         hiddenShows = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenShows) ?? []
+        stats = try c.decodeIfPresent(WatchStats.self, forKey: .stats) ?? WatchStats()
+        mine = try c.decodeIfPresent([MyChannel].self, forKey: .mine) ?? []
+        intros = try c.decodeIfPresent([Int: IntroMark].self, forKey: .intros) ?? [:]
     }
 }
 
@@ -313,6 +319,38 @@ final class AppModel {
     }
     private func write(_ data: UserData, _ account: UUID, _ profile: UUID) {
         try? JSONEncoder().encode(data).write(to: ProfileStore.userFile(account, profile), options: .atomic)
+    }
+
+    // MARK: Recap, personal channels and opening titles
+
+    func addWatch(_ seconds: Double, _ item: PlayItem) {
+        let sport = item.isLive && [Network.bein, .sky].contains { $0.matches(item.title) }
+        user.stats.add(seconds, title: item.title, sport: sport)
+        saveUser()
+    }
+    func markFinished(_ item: PlayItem) { if user.stats.finished.insert(item.id).inserted { saveUser() } }
+    func storeMine(_ channel: MyChannel) {
+        if let i = user.mine.firstIndex(where: { $0.id == channel.id }) { user.mine[i] = channel } else { user.mine.append(channel) }
+        saveUser()
+    }
+    func removeMine(_ channel: MyChannel) { user.mine.removeAll { $0.id == channel.id }; saveUser() }
+    func setIntro(_ show: Int, _ mark: IntroMark?) { user.intros[show] = mark; saveUser() }
+
+    /// What a personal channel plays next. Hidden sections stay hidden here too.
+    func lineup(_ channel: MyChannel) async -> [PlayItem] {
+        guard let client else { return [] }
+        var lists: [[PlayItem]] = []
+        for show in channel.shows.shuffled().prefix(10).compactMap({ shows.snapshot.byID[$0] }) {
+            guard let info = try? await client.showInfo(show.id) else { continue }
+            let all = info.seasons.filter { $0.id > 0 || info.seasons.count == 1 }.flatMap(\.episodes).map(show.playItem)
+            if channel.shuffled { lists.append(Array(all.shuffled().prefix(12))); continue }
+            var from = 0
+            if let last = user.history.first(where: { $0.item.showID == show.id }), let i = all.firstIndex(where: { $0.id == last.id }) { from = last.isFinished ? i + 1 : i }
+            lists.append(Array(all[min(from, all.count)...].prefix(12)))
+        }
+        let films = channel.movies.compactMap { movies.snapshot.byID[$0]?.playItem() }.shuffled()
+        if !films.isEmpty { lists.append(films) }
+        return MyChannel.lineup(channel.shuffled ? lists.shuffled() : lists)
     }
 
     /// Movies and the latest episode of each show that were started but not finished.
