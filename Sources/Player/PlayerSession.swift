@@ -34,7 +34,7 @@ final class PlayerSession {
     @ObservationIgnored private(set) var hasPicture = false
     @ObservationIgnored private var ticks = 0
     /// Playing for a moment only to get a picture after a jump while paused.
-    @ObservationIgnored private var settling = false
+    @ObservationIgnored private(set) var settling = false
     var presentation: Presentation = .hidden
     var fill = false { didSet { host.fill = fill } }
 
@@ -141,7 +141,7 @@ final class PlayerSession {
         if engineKind == .vlc, phase == .paused || settling {
             settling = true
             hasPicture = false
-            ticks = -2
+            ticks = -1
             engine?.play()
         }
         updateNowPlaying()

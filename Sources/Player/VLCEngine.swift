@@ -65,6 +65,8 @@ final class VLCEngine: NSObject, PlayerEngine {
         }
         player.drawable = surface
         player.delegate = self
+        // The default is once a second, too coarse to follow a room or to pause on a new picture.
+        player.timeChangeUpdateInterval = 0.25
     }
 
     func load(_ url: URL, startAt: Double, live: Bool) {

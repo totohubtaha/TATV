@@ -120,7 +120,7 @@ for kind in live mp4 mkv; do grep -qE "TEST item=.* phase=playing position=([1-9
 grep -q "TEST download saved=1" shots/download.log && grep -qE "TEST offline phase=playing position=[1-9]" shots/download.log && echo "PASS download plays offline" || { echo "FAIL download"; bad=1; }
 ;;
 room)
-cat shots/friend-*.log
+cat shots/friend-*.log; echo "guest:"; grep "TEST room" shots/room-guest.log | sed "s/.*TEST room//" | uniq
 picture room-host 0.1 0.36; picture room-guest 0.1 0.36
 for r in guest host; do grep -q "^PASS" "shots/friend-$r.log" || bad=1; done
 # As a guest the app must have opened the host's movie, played it, and paused with it near 0:15.

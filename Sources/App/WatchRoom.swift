@@ -286,11 +286,14 @@ final class WatchRoom {
             }
             return
         }
-        guard player.item != nil, player.phase != .loading, player.phase != .failed, !player.interrupted else { return }
+        guard player.item != nil, player.phase != .loading, player.phase != .failed, !player.interrupted, !player.settling else { return }
         if state.loading { return }
         if player.rate != state.rate { player.setRate(state.rate) }
         if !item.isLive, player.duration > 0, abs(player.position - state.position) > (state.playing ? 2 : 2.5), Date().timeIntervalSince(lastSeek) > 5 {
             lastSeek = .now
+            #if DEBUG
+            NSLog("TEST room jump from=%.1f to=%.1f hostPlaying=%d", player.position, state.position, state.playing ? 1 : 0)
+            #endif
             player.seek(to: state.position + (state.playing ? 0.4 : 0))
         }
         if state.playing, player.phase == .paused || player.phase == .ended && state.position < player.duration - 5 { player.resume() }
