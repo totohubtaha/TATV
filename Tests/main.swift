@@ -24,7 +24,7 @@ do { _ = try await XtreamClient(account: bad).login(); check(false, "server down
 let live = CatalogSnapshot<Channel>(categories: try await good.data("get_live_categories"), items: try await good.data("get_live_streams"))
 let movies = CatalogSnapshot<Movie>(categories: try await good.data("get_vod_categories"), items: try await good.data("get_vod_streams"))
 let shows = CatalogSnapshot<Show>(categories: try await good.data("get_series_categories"), items: try await good.data("get_series"))
-check(live.items.count == 58 && live.categories.count == 5 && live.byCategory["1"]?.count == 15, "live catalogue")
+check(live.items.count == 64 && live.categories.count == 5 && live.byCategory["1"]?.count == 18, "live catalogue")
 check(movies.items.count == 48 && movies.byID[501]?.ext == "mkv", "movie catalogue")
 check(shows.items.count == 12 && shows.categories.count == 3, "series catalogue")
 check(movies.search("crystal").first?.name == "Crystal Night" && !movies.search("مدينه الضوء").isEmpty, "search")
