@@ -21,6 +21,9 @@ final class PlayerSession {
     /// In a watch room only the host decides; this device repeats what the host does.
     var followsHost = false
     private(set) var interrupted = false
+    /// True once the clock has moved a few times. Pausing earlier can leave the screen black.
+    @ObservationIgnored private(set) var hasPicture = false
+    @ObservationIgnored private var ticks = 0
     var presentation: Presentation = .hidden
     var fill = false { didSet { host.fill = fill } }
 
@@ -175,6 +178,8 @@ final class PlayerSession {
         if inPictureInPicture { inPictureInPicture = false; presentation = .full }
         sourceIndex = index
         hasPlayed = false
+        hasPicture = false
+        ticks = 0
         wantsPlayback = true
         phase = .loading
         let source = sources[index]
@@ -247,6 +252,7 @@ final class PlayerSession {
             updateNowPlaying()
         case .buffering: if phase != .loading { phase = .loading }
         case .time(let time, let length):
+            if hasPlayed, time > 0, time != position { ticks += 1; hasPicture = ticks >= 3 }
             // The first ticks after a resume can still report zero.
             if hasPlayed || time > 0 { position = time }
             if length > 0 { duration = length }

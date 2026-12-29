@@ -7,8 +7,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
 BASE = f"http://127.0.0.1:{PORT}"
 USER, PASS = "demo", "p@ss/1"
-CATS = {"live": ["عام | General", "رياضة | Sports", "أخبار | News", "أطفال | Kids"],
+CATS = {"live": ["عام | General", "رياضة | Sports", "أخبار | News", "أطفال | Kids", "OSN"],
         "vod": ["أفلام عربية", "Action", "Drama", "4K"], "series": ["مسلسلات عربية", "Sci-Fi", "Comedy"]}
+BRANDS = [("##### BEIN SPORTS #####", "2"), ("AR: beIN SPORTS 10 HD", "2"), ("AR: beIN SPORTS 2 HD", "2"), ("AR: beIN SPORTS 1 HD", "2"), ("AR: beIN SPORTS 1 4K", "2"),
+          ("AR|beIN-SPORTS 1 FHD", "2"), ("BeIN Movies 1", "1"), ("بي إن سبورت الإخبارية", "2"), ("OSN Movies Action HD", "5"), ("Yahala HD", "5"), ("OSN Yahala FHD", "1"),
+          ("UK: Sky Sports Main Event FHD", "2"), ("UK: Sky Sports F1 4K", "2"), ("SKY SPORT Football", "2"), ("Sky News", "3"), ("Human Being TV", "1")]
 MOVIES = ["Crystal Night", "ليل الكريستال", "Blue Harbor", "The Quiet Signal", "مدينة الضوء", "Northern Line",
           "Paper Moons", "Glass Garden", "صمت البحر", "Second Orbit", "Afterglow", "Velvet Static"]
 SHOWS = ["Deep Signal", "حارة القمر", "Orbit Nine", "Low Tide", "بيت الريح", "Night Shift"]
@@ -47,7 +50,9 @@ def api(q):
         if a == act: return [{"category_id": str(i + 1), "category_name": n} for i, n in enumerate(CATS[k])]
     if a == "get_live_streams":
         return [{"num": i, "stream_id": i if i % 2 else str(i), "name": f"TA {['One','Sports','News','Kids'][i % 4]} {i} HD", "stream_icon": img(i, "s"),
-                 "category_id": str(i % 4 + 1), "tv_archive": 1 if i % 3 == 0 else 0} for i in range(1, 41)]
+                 "category_id": str(i % 4 + 1), "tv_archive": 1 if i % 3 == 0 else 0} for i in range(1, 41)] + [
+                {"num": 100 + k, "stream_id": 100 + k, "name": n, "stream_icon": "" if "osn" in n.lower() or c == "5" else img(60 if "be" in n.lower() else 80, "s"), "category_id": c, "tv_archive": 0}
+                for k, (n, c) in enumerate(BRANDS)]
     if a == "get_vod_streams":
         return [{"stream_id": 500 + i, "name": MOVIES[i % 12] + ("" if i < 12 else f" {i // 12 + 1}"), "stream_icon": img(i), "category_id": str(i % 4 + 1),
                  "rating": str(round(5 + (i * 7 % 45) / 10, 1)), "added": str(now - i * 5000), "container_extension": "mkv" if i % 2 else "mp4"} for i in range(48)]

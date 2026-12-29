@@ -24,7 +24,7 @@ do { _ = try await XtreamClient(account: bad).login(); check(false, "server down
 let live = CatalogSnapshot<Channel>(categories: try await good.data("get_live_categories"), items: try await good.data("get_live_streams"))
 let movies = CatalogSnapshot<Movie>(categories: try await good.data("get_vod_categories"), items: try await good.data("get_vod_streams"))
 let shows = CatalogSnapshot<Show>(categories: try await good.data("get_series_categories"), items: try await good.data("get_series"))
-check(live.items.count == 40 && live.categories.count == 4 && live.byCategory["1"]?.count == 10, "live catalogue")
+check(live.items.count == 56 && live.categories.count == 5 && live.byCategory["1"]?.count == 13, "live catalogue")
 check(movies.items.count == 48 && movies.byID[501]?.ext == "mkv", "movie catalogue")
 check(shows.items.count == 12 && shows.categories.count == 3, "series catalogue")
 check(movies.search("crystal").first?.name == "Crystal Night" && !movies.search("مدينه الضوء").isEmpty, "search")
@@ -47,6 +47,12 @@ for source in [s[0], s[1], good.sources(for: PlayItem(kind: .catchup, streamID: 
 }
 check({ let h = movies.hiding(["2"]); return h.items.count == 36 && h.byID[501] == nil && h.categories.count == 3 && h.search("ليل الكريستال").isEmpty }(), "hidden sections leave lists and search")
 check({ let d = Data((0..<1003).map { UInt8($0 % 251) }); let p = PackedFile.transform(d); return p != d && PackedFile.transform(p) == d }(), "packed file round trip")
+let nets = Network.sections(live)
+check(nets[.bein]?.count == 7
+      && nets[.bein]!.map(\.name).filter { $0.contains("SPORTS") } == ["AR: beIN SPORTS 1 4K", "AR|beIN-SPORTS 1 FHD", "AR: beIN SPORTS 1 HD", "AR: beIN SPORTS 2 HD", "AR: beIN SPORTS 10 HD"], "beIN channels, in order")
+check(Set(nets[.osn]?.map(\.name) ?? []) == ["OSN Movies Action HD", "Yahala HD", "OSN Yahala FHD"], "OSN channels, by name or section")
+check(Set(nets[.sky]?.map(\.name) ?? []) == ["UK: Sky Sports Main Event FHD", "UK: Sky Sports F1 4K", "SKY SPORT Football"], "Sky Sports without Sky News")
+check(Network.logos(nets[.osn] ?? []).isEmpty && Network.logos(nets[.bein] ?? []).count == 1 + (nets[.bein]!.contains { $0.logo?.contains("80") == true } ? 1 : 0), "network logos")
 // Watch rooms
 var wire = MQTT.publish("a/b", Data(repeating: 7, count: 300)) + Data([0x20, 2, 0, 0]) + Data([0x90, 3, 0, 1, 0])
 let tail = wire.suffix(3); wire.removeLast(3)

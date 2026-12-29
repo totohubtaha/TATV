@@ -67,6 +67,7 @@ struct LiveView: View {
         let channels = app.live.snapshot.filtered(filter, favorites: app.user.channels)
         NavigationStack {
             ScrollView {
+                NetworkShelf()
                 CategoryBar(categories: app.live.snapshot.categories, filter: $filter)
                 if channels.isEmpty { BrowseStatus(state: app.live.state, filter: filter) }
                 LazyVStack(spacing: 10) {

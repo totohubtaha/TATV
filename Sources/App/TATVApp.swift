@@ -119,6 +119,7 @@ struct MainTabs: View {
 enum TestHooks {
     static func page(_ app: AppModel) -> AnyView? {
         switch UserDefaults.standard.string(forKey: "testOpen") {
+        case "bein": AnyView(NavigationStack { NetworkView(network: .bein) })
         case "themes": AnyView(NavigationStack { ThemePicker() })
         case "movie": app.movies.snapshot.items.first.map { m in AnyView(NavigationStack { MovieDetail(movie: m) }) }
         case "settings": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { SettingsView() })

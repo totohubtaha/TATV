@@ -17,6 +17,7 @@ struct HomeView: View {
             ScrollView {
                 LazyVStack(spacing: 16) {
                     jump
+                    NetworkShelf()
                     if !latestMovies.isEmpty { Billboard(movies: Array(latestMovies.filter { $0.poster != nil }.prefix(8))) }
                     if !app.continueWatching.isEmpty { continueRow }
                     if !app.downloads.isEmpty {
@@ -365,5 +366,6 @@ extension View {
         navigationDestination(for: Movie.self) { MovieDetail(movie: $0) }
             .navigationDestination(for: Show.self) { ShowDetail(show: $0) }
             .navigationDestination(for: Channel.self) { GuideView(channel: $0) }
+            .navigationDestination(for: Network.self) { NetworkView(network: $0) }
     }
 }

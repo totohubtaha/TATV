@@ -36,6 +36,7 @@ shot editor 10 $S -testOpen editor
 shot themes 9 $S -testOpen themes -theme violet
 shot movie 12 $S -testOpen movie
 shot guide 12 $S -testOpen guide -theme emerald
+shot bein 12 $S -testOpen bein
 shot live 14 $S -startTab live
 shot movies 18 $S -startTab movies
 shot shows 14 $S -startTab shows
