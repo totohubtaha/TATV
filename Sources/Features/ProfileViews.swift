@@ -243,7 +243,7 @@ struct PhotoCropper: View {
                     }))
                     .environment(\.layoutDirection, .leftToRight)
                     .accessibilityLabel(L("معاينة الصورة", "Photo preview"))
-                Slider(value: Binding(get: { zoom }, set: { zoom = $0; offset = limit(offset, $0) }), in: 1...5) { Text(L("التكبير", "Zoom")) } minimumValueLabel: { Image(systemName: "photo") } maximumValueLabel: { Image(systemName: "photo").font(.ta(.title2)) }
+                Slider(value: Binding(get: { zoom }, set: { zoom = $0; offset = limit(offset, $0) }), in: 1...5) { Text(L("التكبير", "Zoom")) } minimumValueLabel: { Image(systemName: "photo").font(.footnote) } maximumValueLabel: { Image(systemName: "photo").font(.ta(.title2)) }
                     .tint(TA.accent).padding(.horizontal, 20).frame(height: 56).glass(Capsule(), interactive: true).frame(maxWidth: 340)
                 Text(L("حرّك الصورة وكبّرها حتى تناسب الدائرة", "Move and zoom until it fits the circle")).font(.ta(.subheadline)).foregroundStyle(TA.muted)
             }
