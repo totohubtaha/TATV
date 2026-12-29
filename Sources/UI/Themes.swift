@@ -123,6 +123,8 @@ private struct RowDepth: ViewModifier {
         content.scrollTransition(.interactive, axis: .horizontal) { view, phase in
             view.scaleEffect(1 - abs(phase.value) * 0.1 * amount)
                 .rotation3DEffect(.degrees(phase.value * -34 * side * amount), axis: (x: 0, y: 1, z: 0), perspective: 0.55)
+                // Large cards turn far enough to leave the screen, so bring their neighbours back into view.
+                .offset(x: strength > 1 ? phase.value * -46 * side * amount : 0)
         }
     }
 }
