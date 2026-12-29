@@ -58,7 +58,11 @@ struct RootView: View {
 
     private var content: some View {
         ZStack {
+            #if DEBUG
+            if let page = TestHooks.page(app) { page } else if let account = app.current { MainTabs().id(account.id) } else { LoginView() }
+            #else
             if let account = app.current { MainTabs().id(account.id) } else { LoginView() }
+            #endif
             PlayerOverlay()
         }
         .animation(.smooth(duration: 0.35), value: app.current?.id)
@@ -86,6 +90,15 @@ struct MainTabs: View {
 /// Lets the automated run sign in to the mock panel and open a screen. Not part of release builds.
 @MainActor
 enum TestHooks {
+    static func page(_ app: AppModel) -> AnyView? {
+        switch UserDefaults.standard.string(forKey: "testOpen") {
+        case "themes": AnyView(NavigationStack { ThemePicker() })
+        case "movie": app.movies.snapshot.items.first.map { m in AnyView(NavigationStack { MovieDetail(movie: m) }) }
+        case "downloads": AnyView(NavigationStack { DownloadsView() })
+        case "guide": app.live.snapshot.items.first.map { c in AnyView(NavigationStack { GuideView(channel: c) }) }
+        default: nil
+        }
+    }
     static func run(app: AppModel, player: PlayerSession, room: WatchRoom) async {
         let d = UserDefaults.standard
         guard let server = d.string(forKey: "testServer") else { return }

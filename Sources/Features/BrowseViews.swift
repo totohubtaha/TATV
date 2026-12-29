@@ -150,7 +150,7 @@ struct MoviesView: View {
                 if movies.isEmpty { BrowseStatus(state: app.movies.state, filter: filter) }
                 LazyVGrid(columns: posterColumns, spacing: 16) {
                     ForEach(movies) { movie in
-                        NavigationLink(value: movie) { PosterCard(title: movie.name, link: movie.poster, rating: movie.rating) }.buttonStyle(PressStyle())
+                        MovieLink(movie: movie).gridDepth()
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 8)
@@ -174,7 +174,7 @@ struct ShowsView: View {
                 if shows.isEmpty { BrowseStatus(state: app.shows.state, filter: filter) }
                 LazyVGrid(columns: posterColumns, spacing: 16) {
                     ForEach(shows) { show in
-                        NavigationLink(value: show) { PosterCard(title: show.name, link: show.poster, rating: show.rating) }.buttonStyle(PressStyle())
+                        ShowLink(show: show).gridDepth()
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 8)
@@ -214,14 +214,14 @@ struct SearchView: View {
                     if !movies.isEmpty {
                         SectionTitle(title: L("الأفلام", "Movies"))
                         LazyVGrid(columns: posterColumns, spacing: 16) {
-                            ForEach(movies.prefix(30)) { m in NavigationLink(value: m) { PosterCard(title: m.name, link: m.poster, rating: m.rating) }.buttonStyle(PressStyle()) }
+                            ForEach(movies.prefix(30)) { m in MovieLink(movie: m).gridDepth() }
                         }
                         .padding(.horizontal, 16)
                     }
                     if !shows.isEmpty {
                         SectionTitle(title: L("المسلسلات", "Series"))
                         LazyVGrid(columns: posterColumns, spacing: 16) {
-                            ForEach(shows.prefix(30)) { s in NavigationLink(value: s) { PosterCard(title: s.name, link: s.poster, rating: s.rating) }.buttonStyle(PressStyle()) }
+                            ForEach(shows.prefix(30)) { s in ShowLink(show: s).gridDepth() }
                         }
                         .padding(.horizontal, 16)
                     }

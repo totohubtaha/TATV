@@ -66,6 +66,7 @@ struct PosterCard: View {
     let link: String?
     var rating = 0.0
     var progress: Double?
+    var showsTitle = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -86,10 +87,11 @@ struct PosterCard: View {
                         .padding(7)
                     }
                 }
-            Text(title).font(.footnote.weight(.medium)).foregroundStyle(TA.text).lineLimit(1)
+            if showsTitle { Text(title).font(.footnote.weight(.medium)).foregroundStyle(TA.text).lineLimit(1) }
         }
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
     }
 }
 

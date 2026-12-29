@@ -23,6 +23,10 @@ shot() { # name, seconds, launch arguments
 S="-testServer http://127.0.0.1:8099"
 shot login 6
 shot home 16 $S -startTab home
+shot home-cinema 14 $S -startTab home -theme cinema
+shot themes 9 $S -testOpen themes -theme violet
+shot movie 12 $S -testOpen movie
+shot guide 12 $S -testOpen guide -theme emerald
 shot live 14 $S -startTab live
 shot movies 18 $S -startTab movies
 shot shows 14 $S -startTab shows
@@ -32,6 +36,7 @@ shot play-live 25 $S -testPlay live
 shot play-mp4 25 $S -testPlay mp4
 shot play-mkv 28 $S -testPlay mkv
 shot download 34 $S -testPlay download
+shot downloads 9 $S -testOpen downloads
 
 # Watch room, both ways round. The friend is a separate program on the real relays.
 ROOM=$(LC_ALL=C tr -dc '2-9A-HJ-NP-Z' </dev/urandom | head -c 12)

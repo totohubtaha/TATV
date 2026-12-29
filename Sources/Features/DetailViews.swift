@@ -5,11 +5,21 @@ struct DetailHeader: View {
     let image: String?
     let facts: [String]
     var rating = 0.0
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        Color.clear.frame(height: 440)
-            .overlay { RemoteImage(link: image, maxPixel: 1200) }
+        let on = ThemeStore.shared.depth && !still
+        let x = on ? Tilt.shared.x : 0, y = on ? Tilt.shared.y : 0
+        Color.clear.frame(height: 500)
+            .overlay { RemoteImage(link: image, maxPixel: 1200).scaleEffect(1.08).offset(x: x * -18, y: y * 14) }
             .clipped()
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0.45), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            // Pulling down stretches the picture instead of showing a gap.
+            .visualEffect { view, geo in
+                let pull = max(0, geo.frame(in: .scrollView).minY)
+                return view.scaleEffect(1 + pull / 500, anchor: .bottom)
+            }
+            .onAppear { Tilt.shared.begin() }
+            .onDisappear { Tilt.shared.end() }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(title).font(.largeTitle.bold()).lineLimit(3).minimumScaleFactor(0.7)
@@ -65,7 +75,7 @@ struct MovieDetail: View {
         }
         .ignoresSafeArea(edges: .top)
         .foregroundStyle(TA.text)
-        .background(TA.ground)
+        .background { PosterGlow(link: movie.poster) }
         .toolbarTitleDisplayMode(.inline)
         .task { info = try? await app.client?.movieInfo(movie.id) }
     }
@@ -136,7 +146,7 @@ struct ShowDetail: View {
         }
         .ignoresSafeArea(edges: .top)
         .foregroundStyle(TA.text)
-        .background(TA.ground)
+        .background { PosterGlow(link: show.poster) }
         .toolbarTitleDisplayMode(.inline)
         .task { await load() }
     }

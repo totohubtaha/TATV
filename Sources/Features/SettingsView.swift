@@ -26,6 +26,11 @@ struct SettingsView: View {
                         if info.maxConnections > 0 { LabeledContent(L("الاتصالات", "Connections"), value: "\(info.activeConnections) / \(info.maxConnections)") }
                     }
                 }
+                Section {
+                    NavigationLink { ThemePicker() } label: {
+                        LabeledContent { Text(ThemeStore.shared.current.name) } label: { Label(L("المظهر والثيمات", "Appearance and themes"), systemImage: "paintpalette.fill") }
+                    }
+                }
                 Section(L("الحسابات", "Accounts")) {
                     ForEach(app.accounts) { account in
                         Button { if account.id != app.current?.id { app.activate(account); dismiss() } } label: {

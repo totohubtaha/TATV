@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// Colours taken from taplus.app: near-black ground, cyan accent, and the indigo light behind the logo.
+/// The active theme's colours. Views that read them redraw when the theme changes.
 enum TA {
-    static let ground = Color(red: 7 / 255, green: 8 / 255, blue: 10 / 255)
+    private static var theme: Theme { ThemeStore.shared.current }
+    static var ground: Color { theme.ground }
     static let raised = Color(red: 17 / 255, green: 19 / 255, blue: 24 / 255)
-    static let accent = Color(red: 0, green: 185 / 255, blue: 249 / 255)
-    static let accentInk = Color(red: 11 / 255, green: 42 / 255, blue: 74 / 255)
-    static let indigo = Color(red: 74 / 255, green: 78 / 255, blue: 168 / 255)
+    static var accent: Color { theme.accent }
+    static var accentInk: Color { theme.ink }
+    static var indigo: Color { theme.glow }
+    static var second: Color { theme.second }
     static let text = Color(red: 244 / 255, green: 244 / 255, blue: 246 / 255)
     static let muted = Color(red: 156 / 255, green: 156 / 255, blue: 157 / 255)
     static let line = Color.white.opacity(0.08)
@@ -49,11 +51,15 @@ struct Backdrop: View {
             Image("Crystal")
                 .resizable()
                 .scaledToFill()
+                .saturation(ThemeStore.shared.current.id == "crystal" ? 1 : 0)
+                .colorMultiply(ThemeStore.shared.current.id == "crystal" ? .white : TA.indigo)
+                .brightness(ThemeStore.shared.current.id == "crystal" ? 0 : 0.08)
                 .frame(height: 420)
                 .frame(maxWidth: .infinity)
                 .clipped()
-                .opacity(0.34)
+                .opacity(0.5)
                 .mask(LinearGradient(colors: [.black, .black.opacity(0.4), .clear], startPoint: .top, endPoint: .bottom))
+            RadialGradient(colors: [TA.second.opacity(0.28), .clear], center: .topTrailing, startRadius: 0, endRadius: 420).frame(height: 420)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
