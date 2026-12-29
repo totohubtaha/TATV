@@ -110,8 +110,19 @@ struct PrimaryLabel: View {
 
 struct SectionTitle: View {
     let title: String
+    /// Where the title leads, if it opens the full list.
+    var route: ShelfRoute?
     var body: some View {
-        Text(title).font(.ta(.title3, .bold)).foregroundStyle(TA.text)
+        Group {
+            if let route {
+                NavigationLink(value: route) {
+                    HStack(spacing: 6) { Text(title); Image(systemName: "chevron.forward").font(.ta(.footnote, .bold)).foregroundStyle(TA.muted) }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else { Text(title) }
+        }
+            .font(.ta(.title3, .bold)).foregroundStyle(TA.text).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18)
             .accessibilityAddTraits(.isHeader)

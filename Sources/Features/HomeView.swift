@@ -11,16 +11,19 @@ struct HomeView: View {
     @State private var latestMovies: [Movie] = []
     @State private var topMovies: [Movie] = []
     @State private var latestShows: [Show] = []
+    @State private var features: [Feature] = []
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { page in
             ScrollView {
-                LazyVStack(spacing: 16) {
-                    jump
-                    NetworkShelf()
-                    if !latestMovies.isEmpty { Billboard(movies: Array(latestMovies.filter { $0.poster != nil }.prefix(8))) }
-                    FunShelf()
+                LazyVStack(spacing: 22) {
+                    if features.isEmpty { Color.clear.frame(height: 96) } else {
+                        Showcase(features: features, turning: tab == .home && !settings && !roomSheet && editing == nil)
+                    }
+                    NetworkShelf().id("rows")
                     if !app.continueWatching.isEmpty { continueRow }
+                    FunShelf()
                     if !app.downloads.isEmpty {
                         NavigationLink { DownloadsView() } label: {
                             HStack(spacing: 12) {
@@ -39,15 +42,23 @@ struct HomeView: View {
                     TopTen(movies: topMovies)
                     channelRow(L("قنواتك المفضلة", "Favourite channels"), app.user.channels.compactMap { app.live.snapshot.byID[$0] })
                     channelRow(L("شاهدتها مؤخرًا", "Recently watched"), app.recentChannels)
-                    movieShelf(L("أحدث الأفلام", "New movies"), latestMovies)
-                    showShelf(L("أحدث المسلسلات", "New series"), latestShows)
-                    ForEach(app.movies.snapshot.categories.prefix(12)) { c in movieShelf(c.name, Array((app.movies.snapshot.byCategory[c.id] ?? []).prefix(20))) }
-                    ForEach(app.shows.snapshot.categories.prefix(8)) { c in showShelf(c.name, Array((app.shows.snapshot.byCategory[c.id] ?? []).prefix(20))) }
+                    movieShelf(L("أحدث الأفلام", "New movies"), latestMovies, nil)
+                    wideShows
+                    ForEach(app.movies.snapshot.categories.prefix(12)) { c in movieShelf(c.name, Array((app.movies.snapshot.byCategory[c.id] ?? []).prefix(20)), c.id) }
+                    ForEach(app.shows.snapshot.categories.prefix(8)) { c in showShelf(c.name, Array((app.shows.snapshot.byCategory[c.id] ?? []).prefix(20)), c.id) }
                     status
                 }
                 .padding(.bottom, 24)
             }
+            .ignoresSafeArea(edges: .top)
             .refreshable { await Task { await app.refresh() }.value }
+            #if DEBUG
+            .task(id: features.isEmpty) {
+                guard !features.isEmpty, UserDefaults.standard.bool(forKey: "testScroll"), (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+                page.scrollTo("rows", anchor: UnitPoint(x: 0.5, y: 0.13))
+            }
+            #endif
+            }
             .navigationDestination(item: Binding(get: { Router.shared.page }, set: { Router.shared.page = $0 })) { page in
                 switch page {
                 case .bein: NetworkView(network: .bein)
@@ -100,23 +111,13 @@ struct HomeView: View {
             (latestMovies, topMovies) = await Task.detached {
                 (Array(items.sorted { $0.added > $1.added }.prefix(20)), Array(items.filter { $0.rating > 0 && $0.rating <= 10 }.sorted { $0.rating > $1.rating }.prefix(10)))
             }.value
+            features = Feature.pick(latestMovies, latestShows)
         }
         .task(id: app.shows.snapshot.items.count) {
             let items = app.shows.snapshot.items
             latestShows = await Task.detached { Array(items.sorted { $0.added > $1.added }.prefix(20)) }.value
+            features = Feature.pick(latestMovies, latestShows)
         }
-    }
-
-    private var jump: some View {
-        GlassGroup(spacing: 8) {
-            HStack(spacing: 9) {
-                Chip(title: L("أفلام", "Movies"), selected: false) { tab = .movies }
-                Chip(title: L("مسلسلات", "Series"), selected: false) { tab = .shows }
-                Chip(title: L("مباشر", "Live"), selected: false) { tab = .live }
-                Spacer()
-            }
-        }
-        .padding(.horizontal, 18).padding(.top, 4)
     }
 
     @ViewBuilder private var status: some View {
@@ -141,20 +142,10 @@ struct HomeView: View {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(app.continueWatching.prefix(20)) { entry in
                         Button { player.play(entry.item, app: app) } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Color.clear.frame(width: 190, height: 107)
-                                    .overlay { RemoteImage(link: entry.item.artwork) }
-                                    .overlay { Image(systemName: "play.fill").font(.ta(.title3)).frame(width: 46, height: 46).glass(Circle()) }
-                                    .overlay(alignment: .bottom) { ProgressStrip(value: entry.progress).padding(9) }
-                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                Text(entry.item.title).font(.ta(.footnote, .semibold)).lineLimit(1)
-                                Text(entry.item.subtitle.isEmpty ? L("باقي \(clock(entry.duration - entry.position))", "\(clock(entry.duration - entry.position)) left") : entry.item.subtitle)
-                                    .font(.ta(.caption)).foregroundStyle(TA.muted).lineLimit(1)
-                            }
-                            .frame(width: 190).foregroundStyle(TA.text)
+                            WideCard(title: entry.item.title, subtitle: entry.item.subtitle.isEmpty ? L("باقي \(clock(entry.duration - entry.position))", "\(clock(entry.duration - entry.position)) left") : entry.item.subtitle,
+                                     link: entry.item.artwork, progress: entry.progress)
                         }
                         .buttonStyle(PressStyle())
-                        .rowDepth(0.7)
                         .contextMenu { Button(L("إزالة من القائمة", "Remove from list"), systemImage: "xmark", role: .destructive) { app.forget(entry) } }
                     }
                 }
@@ -171,11 +162,11 @@ struct HomeView: View {
                     ForEach(channels) { channel in
                         Button { player.play(channel.playItem, queue: channels.map(\.playItem), app: app) } label: {
                             VStack(spacing: 6) {
-                                ChannelLogo(name: channel.name, link: channel.logo, size: 74)
-                                Text(channel.name).font(.ta(.caption)).foregroundStyle(TA.text).lineLimit(1).frame(width: 78)
+                                ChannelLogo(name: channel.name, link: channel.logo, size: 80, width: 132)
+                                Text(channel.name).font(.ta(.caption)).foregroundStyle(TA.muted).lineLimit(1).frame(width: 128)
                             }
                         }
-                        .buttonStyle(PressStyle()).rowDepth(0.7)
+                        .buttonStyle(PressStyle())
                     }
                 }
                 .padding(.horizontal, 18)
@@ -188,90 +179,35 @@ struct HomeView: View {
         let shows = app.user.shows.prefix(20).compactMap { app.shows.snapshot.byID[$0] }
         if !movies.isEmpty || !shows.isEmpty {
             row(L("قائمتي", "My list")) {
-                ForEach(movies) { MovieLink(movie: $0).frame(width: 122).rowDepth() }
-                ForEach(shows) { ShowLink(show: $0).frame(width: 122).rowDepth() }
+                ForEach(movies) { MovieLink(movie: $0).frame(width: 134).rowDepth(0.35) }
+                ForEach(shows) { ShowLink(show: $0).frame(width: 134).rowDepth(0.35) }
             }
         }
     }
-    @ViewBuilder private func movieShelf(_ title: String, _ movies: [Movie]) -> some View {
-        if !movies.isEmpty { row(title) { ForEach(movies) { MovieLink(movie: $0).frame(width: 122).rowDepth() } } }
+    @ViewBuilder private var wideShows: some View {
+        let title = L("أحدث المسلسلات", "New series")
+        if !latestShows.isEmpty {
+            row(title, ShelfRoute(kind: .shows, title: title)) {
+                ForEach(latestShows) { show in
+                    NavigationLink(value: show) { WideCard(title: show.name, subtitle: show.genre ?? "", link: show.backdrop ?? show.poster) }.buttonStyle(PressStyle())
+                }
+            }
+        }
     }
-    @ViewBuilder private func showShelf(_ title: String, _ shows: [Show]) -> some View {
-        if !shows.isEmpty { row(title) { ForEach(shows) { ShowLink(show: $0).frame(width: 122).rowDepth() } } }
+    @ViewBuilder private func movieShelf(_ title: String, _ movies: [Movie], _ category: String?) -> some View {
+        if !movies.isEmpty { row(title, ShelfRoute(kind: .movies, title: title, category: category)) { ForEach(movies) { MovieLink(movie: $0).frame(width: 134).rowDepth(0.35) } } }
     }
-    private func row(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
+    @ViewBuilder private func showShelf(_ title: String, _ shows: [Show], _ category: String?) -> some View {
+        if !shows.isEmpty { row(title, ShelfRoute(kind: .shows, title: title, category: category)) { ForEach(shows) { ShowLink(show: $0).frame(width: 134).rowDepth(0.35) } } }
+    }
+    private func row(_ title: String, _ route: ShelfRoute? = nil, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(spacing: 10) {
-            SectionTitle(title: title)
+            SectionTitle(title: title, route: route)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 11) { content() }.padding(.horizontal, 18)
+                LazyHStack(alignment: .top, spacing: 13) { content() }.padding(.horizontal, 18)
             }
         }
         .padding(.top, 6)
-    }
-}
-
-/// The large carousel at the top: cards turn like pages of a cube, over a blurred copy of the current poster.
-struct Billboard: View {
-    let movies: [Movie]
-    @Environment(AppModel.self) private var app
-    @Environment(PlayerSession.self) private var player
-    @State private var current: Int?
-
-    var body: some View {
-        let shown = movies.first { $0.id == current } ?? movies.first
-        VStack(spacing: 14) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 8) {
-                    ForEach(movies) { movie in
-                        NavigationLink(value: movie) { card(movie) }.buttonStyle(.plain)
-                            .containerRelativeFrame(.horizontal) { width, _ in min(width, 460) }
-                            .rowDepth(1.25)
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $current)
-            .safeAreaPadding(.horizontal, 38)
-            .frame(height: 500)
-            .scrollClipDisabled()
-            HStack(spacing: 6) {
-                ForEach(movies) { m in
-                    Capsule().fill(m.id == shown?.id ? TA.accent : .white.opacity(0.25)).frame(width: m.id == shown?.id ? 20 : 6, height: 6)
-                }
-            }
-            .animation(.smooth, value: current).accessibilityHidden(true)
-        }
-        .background {
-            RemoteImage(link: shown?.poster).blur(radius: 60).opacity(0.45).padding(-40).allowsHitTesting(false)
-                .mask(LinearGradient(colors: [.clear, .black, .black, .clear], startPoint: .top, endPoint: .bottom))
-        }
-    }
-
-    private func card(_ movie: Movie) -> some View {
-        DepthCard(link: movie.poster) {
-            VStack(spacing: 12) {
-                Text(movie.name).font(.ta(.title, .bold)).lineLimit(2).multilineTextAlignment(.center).shadow(radius: 8)
-                HStack(spacing: 8) {
-                    if movie.rating > 0 {
-                        Image(systemName: "star.fill").foregroundStyle(TA.star)
-                        Text(movie.rating, format: .number.precision(.fractionLength(1)))
-                    }
-                    if let category = app.movies.snapshot.categories.first(where: { $0.id == movie.categoryID }) { Text(category.name).lineLimit(1) }
-                }
-                .font(.ta(.subheadline, .semibold)).foregroundStyle(TA.text.opacity(0.85))
-                GlassGroup {
-                    HStack(spacing: 12) {
-                        Button { player.play(movie.playItem(), app: app) } label: { PrimaryLabel(title: L("تشغيل", "Play"), icon: "play.fill") }
-                        FavoriteButton(kind: .movie, id: movie.id)
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-            .foregroundStyle(TA.text).padding(16)
-            .glass(RoundedRectangle(cornerRadius: 26, style: .continuous), tint: TA.ground.opacity(0.35), clear: true)
-            .padding(10)
-        }
     }
 }
 
@@ -378,6 +314,7 @@ extension View {
         navigationDestination(for: Movie.self) { MovieDetail(movie: $0) }
             .navigationDestination(for: Show.self) { ShowDetail(show: $0) }
             .navigationDestination(for: Channel.self) { GuideView(channel: $0) }
+            .navigationDestination(for: ShelfRoute.self) { ShelfPage(route: $0) }
             .navigationDestination(for: Network.self) { NetworkView(network: $0) }
             .navigationDestination(for: FunRoute.self) { route in
                 switch route { case .night: NightView(); case .recap: RecapView(); case .mine: MyChannelsView(); case .multi: MultiView() }

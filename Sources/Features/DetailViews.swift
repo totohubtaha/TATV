@@ -9,20 +9,20 @@ struct DetailHeader: View {
     var body: some View {
         let on = ThemeStore.shared.depth && !still
         let x = on ? Tilt.shared.x : 0, y = on ? Tilt.shared.y : 0
-        Color.clear.frame(height: 500)
-            .overlay { RemoteImage(link: image, maxPixel: 1200).scaleEffect(1.08).offset(x: x * -18, y: y * 14) }
+        Color.clear.frame(height: 590)
+            .overlay { RemoteImage(link: image, maxPixel: 1400).scaleEffect(1.08).offset(x: x * -18, y: y * 14) }
             .clipped()
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0.45), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0.58), .init(color: .black.opacity(0.7), location: 0.77), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
             // Pulling down stretches the picture instead of showing a gap.
             .visualEffect { view, geo in
                 let pull = max(0, geo.frame(in: .scrollView).minY)
-                return view.scaleEffect(1 + pull / 500, anchor: .bottom)
+                return view.scaleEffect(1 + pull / 590, anchor: .bottom)
             }
             .onAppear { Tilt.shared.begin() }
             .onDisappear { Tilt.shared.end() }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(title).font(.ta(.largeTitle, .bold)).lineLimit(3).minimumScaleFactor(0.7)
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 8) {
+                    Text(title).font(.ta(.largeTitle, .bold)).lineLimit(3).minimumScaleFactor(0.7).multilineTextAlignment(.center)
                     HStack(spacing: 10) {
                         if rating > 0 {
                             Label { Text(rating, format: .number.precision(.fractionLength(1))) } icon: { Image(systemName: "star.fill").foregroundStyle(TA.star) }
@@ -48,12 +48,12 @@ struct MovieDetail: View {
         let saved = app.history(for: item.id).flatMap { $0.isFinished || $0.position < 15 ? nil : $0 }
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                DetailHeader(title: movie.name, image: info?.backdrop ?? movie.poster,
+                DetailHeader(title: movie.name, image: movie.poster ?? info?.backdrop,
                              facts: [info?.year ?? "", info.map { $0.duration > 0 ? clock($0.duration) : "" } ?? "", info?.genre ?? ""], rating: movie.rating)
                 GlassGroup {
                     HStack(spacing: 12) {
                         Button { player.play(item, app: app) } label: {
-                            PrimaryLabel(title: saved.map { L("أكمل من \(clock($0.position))", "Resume from \(clock($0.position))") } ?? L("تشغيل", "Play"), icon: "play.fill")
+                            ShowcaseLabel(title: saved.map { L("أكمل من \(clock($0.position))", "Resume from \(clock($0.position))") } ?? L("تشغيل", "Play"), icon: "play.fill")
                         }
                         .buttonStyle(.plain)
                         if saved != nil {
@@ -74,6 +74,14 @@ struct MovieDetail: View {
                         people(L("بطولة", "Cast"), info.cast)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(18).glassCard(28).padding(.horizontal, 14)
+                }
+                let alike = (app.movies.snapshot.byCategory[movie.categoryID] ?? []).lazy.filter { $0.id != movie.id }.prefix(16)
+                if !alike.isEmpty {
+                    let title = L("ممكن يعجبك", "You may also like")
+                    SectionTitle(title: title, route: ShelfRoute(kind: .movies, title: app.movies.snapshot.categories.first { $0.id == movie.categoryID }?.name ?? title, category: movie.categoryID))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 13) { ForEach(Array(alike)) { MovieLink(movie: $0).frame(width: 134) } }.padding(.horizontal, 18)
+                    }
                 }
             }
             .padding(.bottom, 32)
@@ -114,12 +122,12 @@ struct ShowDetail: View {
         let queue = allItems
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                DetailHeader(title: show.name, image: info?.backdrop ?? show.backdrop ?? show.poster,
+                DetailHeader(title: show.name, image: show.poster ?? info?.backdrop ?? show.backdrop,
                              facts: [info?.year ?? "", info?.genre ?? show.genre ?? ""], rating: show.rating)
                 GlassGroup {
                     HStack(spacing: 12) {
                         Button { if let nextUp { player.play(nextUp, queue: queue, app: app) } } label: {
-                            PrimaryLabel(title: nextUp?.subtitle ?? L("تشغيل", "Play"), icon: "play.fill")
+                            ShowcaseLabel(title: nextUp?.subtitle ?? L("تشغيل", "Play"), icon: "play.fill")
                         }
                         .buttonStyle(.plain).disabled(nextUp == nil)
                         FavoriteButton(kind: .show, id: show.id)
