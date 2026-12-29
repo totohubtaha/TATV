@@ -29,6 +29,8 @@ protocol PlayerEngine: AnyObject {
     func pause()
     func seek(to seconds: Double)
     func setRate(_ rate: Float)
+    /// 0 to 1, on top of the device volume.
+    func setVolume(_ volume: Float)
     func selectAudio(_ id: String)
     func selectText(_ id: String?)
     func startPictureInPicture()

@@ -18,6 +18,10 @@ final class PlayerSession {
     private(set) var engineKind: EngineKind = .apple
     private(set) var rate: Float = 1
     private(set) var sleepAt: Date?
+    /// Stops when the current film or episode ends, instead of starting the next.
+    private(set) var sleepsAtEnd = false
+    /// The channel watched before this one, to flip between two.
+    private(set) var lastChannel: PlayItem?
     /// In a watch room only the host decides; this device repeats what the host does.
     var followsHost = false
     private(set) var interrupted = false
@@ -82,6 +86,7 @@ final class PlayerSession {
         flushWatch()
         self.continuous = continuous
         if !changingTwin { tried = []; notice = nil }
+        if let old = self.item, old.isLive, item.isLive, old.id != item.id, !changingTwin { lastChannel = old }
         self.app = app
         self.item = item
         self.queue = queue.isEmpty ? [item] : queue
@@ -112,6 +117,16 @@ final class PlayerSession {
         if item?.isLive == true { next = (next + queue.count) % queue.count }
         guard queue.indices.contains(next) else { return }
         play(queue[next], queue: queue, app: app, keepSize: true, continuous: continuous)
+    }
+
+    func flip() {
+        guard !followsHost, let app, let lastChannel, item?.isLive == true else { return }
+        play(lastChannel, queue: queue.contains { $0.id == lastChannel.id } ? queue : [lastChannel] + queue, app: app, keepSize: true)
+    }
+    func saveMoment() {
+        guard let item, let app, !item.isLive else { return }
+        app.addMoment(item, at: max(position - 3, 0))
+        say(L("انحفظت عند \(clock(position)). تلقاها في «لحظاتي».", "Saved at \(clock(position)). Find it in “My moments”."))
     }
 
     func retry() { cycles = 0; resumeAt = item?.isLive == true ? 0 : position; start(0) }
@@ -161,9 +176,10 @@ final class PlayerSession {
         generation += 1
         watchdog?.cancel()
         artworkTask?.cancel()
-        setSleep(minutes: nil)
         engine?.stop()
         engine = nil
+        // After the engine is gone, or the faded sound would come back for an instant.
+        setSleep(minutes: nil)
         host.show(nil)
         item = nil
         queue = []
@@ -175,12 +191,22 @@ final class PlayerSession {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    func setSleep(minutes: Int?) {
+    func setSleep(minutes: Int?) { setSleep(seconds: minutes.map { Double($0) * 60 }) }
+    func setSleepAtEnd() { setSleep(seconds: nil); sleepsAtEnd = true }
+    /// The sound fades over the last moments. Closing keeps the place for next time.
+    func setSleep(seconds: Double?, fade: Double = 30) {
         sleepTask?.cancel()
-        sleepAt = minutes.map { Date().addingTimeInterval(Double($0) * 60) }
-        guard let minutes else { return }
+        sleepsAtEnd = false
+        if sleepAt != nil { engine?.setVolume(1) }
+        sleepAt = seconds.map { Date().addingTimeInterval($0) }
+        guard let seconds else { return }
         sleepTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(minutes * 60))
+            try? await Task.sleep(for: .seconds(max(seconds - fade, 0)))
+            for step in stride(from: 59, through: 0, by: -1) {
+                guard !Task.isCancelled else { return }
+                self?.engine?.setVolume(Float(step) / 60)
+                try? await Task.sleep(for: .seconds(fade / 60))
+            }
             if !Task.isCancelled { self?.close() }
         }
     }
@@ -361,6 +387,7 @@ final class PlayerSession {
             position = duration
             saveProgress(force: true)
             if let item, let app { app.markFinished(item) }
+            if sleepsAtEnd { close(); return }
             if hasNext, !followsHost, continuous || item?.kind == .episode && UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true { step(1) } else { phase = .ended }
         case .failed: recover()
         case .pictureInPicture(let active):

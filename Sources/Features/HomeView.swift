@@ -380,7 +380,7 @@ extension View {
             .navigationDestination(for: Channel.self) { GuideView(channel: $0) }
             .navigationDestination(for: Network.self) { NetworkView(network: $0) }
             .navigationDestination(for: FunRoute.self) { route in
-                switch route { case .night: NightView(); case .recap: RecapView(); case .mine: MyChannelsView(); case .multi: MultiView() }
+                switch route { case .night: NightView(); case .recap: RecapView(); case .mine: MyChannelsView(); case .multi: MultiView(); case .guess: GuessView(); case .moments: MomentsView() }
             }
     }
 }

@@ -49,6 +49,7 @@ struct SettingsView: View {
                     NavigationLink { ThemePicker() } label: {
                         LabeledContent { Text(ThemeStore.shared.current.name) } label: { Label(L("المظهر والثيمات", "Appearance and themes"), systemImage: "paintpalette.fill") }
                     }
+                    NavigationLink { IconPicker() } label: { Label(L("أيقونة التطبيق", "App icon"), systemImage: "app.gift.fill") }
                     NavigationLink { WidgetsPage() } label: { Label(L("الويدجت", "Widgets"), systemImage: "square.grid.2x2.fill") }
                 }
                 Section {

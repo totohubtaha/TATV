@@ -60,6 +60,10 @@ for (name, file) in ["AR: beIN SPORTS 1 4K": "bein-sports-1-mea", "بي إن س�
 }
 check(logos.link(for: "TA Sports 1 HD") == nil && logos.link(for: "News") == nil && logos.link(for: "HD") == nil, "no made-up logos")
 check(logos.links(for: "beIN SPORTS NEWS", panel: "p") == ["p", Network.bein.logo] && logos.links(for: "BeIN Movies 9", panel: nil).isEmpty, "logo order")
+let round = GuessRound.deal(movies.items, excluding: Set(movies.items.dropLast(2).map(\.id)))
+check(round.map { r in r.options.count == 4 && Set(r.options.map(\.searchKey)).count == 4 && r.options.contains { $0.id == r.answer.id } && movies.items.suffix(2).contains { $0.id == r.answer.id } } == true, "a guessing round has four names")
+check(GuessRound.deal(Array(movies.items.prefix(3)), excluding: []) == nil && GuessRound.deal(movies.items, excluding: Set(movies.items.map(\.id))) == nil, "no round without enough films")
+check(GuessRound.points(left: 1) == 100 && GuessRound.points(left: 0) == 10 && GuessRound.points(left: -3) == 10, "guessing points")
 // Tonight, recap, personal channels and stand-ins
 check(Mood.scary.matches("أفلام رعب") && Mood.laugh.matches("EN | Comedy") && !Mood.scary.matches("Drama") && Mood.action.matches("إثارة"), "moods")
 check({ let p = Mood.drama.pool(movies, excluding: [502]); return !p.sure.isEmpty && p.sure.allSatisfy { m in m.categoryID == "3" && m.id != 502 } && p.maybe.allSatisfy { $0.categoryID != "3" } }(), "mood pool")

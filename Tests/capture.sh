@@ -55,6 +55,8 @@ shot guide 12 $S -testOpen guide -theme emerald
 shot bein 12 $S -testOpen bein
 shot night 14 $S -testOpen night
 shot multi 14 $S -testOpen multi
+shot guess 13 $S -testOpen guess
+shot icons 8 $S -testOpen icons
 shot live 14 $S -startTab live
 shot movies 18 $S -startTab movies
 shot shows 14 $S -startTab shows
@@ -83,6 +85,8 @@ shot outside 24 $S -startTab home -testOutside 1
 limit 60 xcrun simctl launch "$UDID" com.apple.Preferences; sleep 5
 limit 30 xcrun simctl io "$UDID" screenshot shots/island.png
 shot widgets 10 $S -testOpen widgets
+shot extras 48 $S -testExtras 1
+shot moments 8 $S -testOpen moments
 ;;
 room)
 shot warm-up 8 $S # The first launch on a cold simulator is slow.
@@ -111,6 +115,8 @@ grep -q "TEST profiles apart=1 back=1 saved=1" shots/profiles.log && echo "PASS 
 ;;
 playback)
 grep -qE "TEST item=Crystal One HD .* phase=playing" shots/play-twin.log && echo "PASS switches a dead channel" || { echo "FAIL twin"; bad=1; }
+grep -h "TEST extras" shots/extras.log
+grep -q "TEST extras flip=1 moments=1 slept=1 icons=1" shots/extras.log && echo "PASS flip, moments, sleep and icons" || { echo "FAIL extras"; bad=1; }
 ls "$APP/PlugIns"; grep -h "TEST" shots/outside.log
 grep -qE "TEST board watching=[1-9] channels=[1-9] pictures=[1-9] hidden=1" shots/outside.log && echo "PASS widget board" || { echo "FAIL widget board"; bad=1; }
 grep -q "TEST links play=1 page=1" shots/outside.log && echo "PASS links" || { echo "FAIL links"; bad=1; }

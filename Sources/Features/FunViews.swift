@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum FunRoute: Hashable { case night, recap, mine, multi }
+enum FunRoute: Hashable { case night, recap, mine, multi, guess, moments }
 
 struct FunShelf: View {
     var body: some View {
@@ -10,6 +10,8 @@ struct FunShelf: View {
                 card(.multi, "rectangle.split.2x2.fill", L("4 قنوات معًا", "Four channels"))
                 card(.mine, "infinity.circle.fill", L("قنواتي", "My channels"))
                 card(.recap, "trophy.fill", L("ملخصي", "My recap"))
+                card(.guess, "gamecontroller.fill", L("خمّن الفيلم", "Guess the film"))
+                card(.moments, "bookmark.fill", L("لحظاتي", "My moments"))
             }
         }
         .padding(.horizontal, 16)

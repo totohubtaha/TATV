@@ -137,6 +137,9 @@ enum TestHooks {
         case "night", "multi": app.current == nil || app.movies.state != .ready || app.live.state != .ready ? AnyView(Color.clear.screenBackground())
             : UserDefaults.standard.string(forKey: "testOpen") == "multi" ? AnyView(NavigationStack { MultiView(demo: true) }) : AnyView(NavigationStack { NightView(demo: true).mediaDestinations() })
         case "recap": AnyView(NavigationStack { RecapView() })
+        case "guess": app.movies.state != .ready ? AnyView(Color.clear.screenBackground()) : AnyView(NavigationStack { GuessView(demo: true) })
+        case "moments": AnyView(NavigationStack { MomentsView() })
+        case "icons": AnyView(NavigationStack { IconPicker() })
         case "mine": AnyView(NavigationStack { MyChannelsView() })
         case "widgets": AnyView(NavigationStack { WidgetsPage() })
         case "bein": AnyView(NavigationStack { NetworkView(network: .bein) })
@@ -218,6 +221,25 @@ enum TestHooks {
             for _ in 0..<4 { app.addWatch(Double(minutes) * 60, PlayItem(kind: .movie, streamID: 1, title: title)) }
         }
     }
+    /// Flipping between channels, saved moments, and falling asleep.
+    private static func extras(_ app: AppModel, _ player: PlayerSession) async {
+        func wait(_ seconds: Int, _ done: () -> Bool) async { for _ in 0..<(seconds * 4) where !done() { try? await Task.sleep(for: .milliseconds(250)) } }
+        let list = app.live.snapshot.items.map(\.playItem)
+        player.play(list[0], queue: list, app: app); await wait(12) { player.isPlaying }
+        player.play(list[1], queue: list, app: app); await wait(12) { player.isPlaying }
+        player.flip(); await wait(12) { player.isPlaying }
+        let flipped = player.item?.id == list[0].id && player.lastChannel?.id == list[1].id && player.isPlaying
+        for ext in ["mkv", "mp4"] {
+            guard let movie = app.movies.snapshot.items.first(where: { $0.ext == ext }) else { continue }
+            player.play(movie.playItem(), app: app, fromStart: true); await wait(20) { player.position > 6 }
+            player.saveMoment()
+        }
+        let kept = app.user.moments.count == 2 && app.user.moments.allSatisfy { $0.at > 2 && $0.at < 12 }
+        player.setSleep(seconds: 6, fade: 4)
+        await wait(12) { player.item == nil }
+        NSLog("TEST extras flip=%d moments=%d slept=%d icons=%d", flipped ? 1 : 0, kept ? 1 : 0, player.item == nil ? 1 : 0, UIApplication.shared.supportsAlternateIcons ? 1 : 0)
+        if let moment = app.user.moments.first { player.play(moment.item, app: app, startAt: moment.at) }
+    }
     static func run(app: AppModel, player: PlayerSession, room: WatchRoom) async {
         let d = UserDefaults.standard
         guard let server = d.string(forKey: "testServer") else { return }
@@ -225,6 +247,7 @@ enum TestHooks {
         for _ in 0..<40 where app.movies.state != .ready || app.live.state != .ready { try? await Task.sleep(for: .milliseconds(250)) }
         NSLog("TEST live=%@ movies=%@ shows=%@", "\(app.live.state)", "\(app.movies.state)", "\(app.shows.state)")
         if d.bool(forKey: "testOutside") { await outside(app, player); return }
+        if d.bool(forKey: "testExtras") { await extras(app, player); return }
         if d.bool(forKey: "testFun") { await fun(app, player); return }
         if d.bool(forKey: "testProfiles") { await profiles(app); return }
         room.attach(app: app, player: player)
