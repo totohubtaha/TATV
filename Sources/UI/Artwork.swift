@@ -16,20 +16,39 @@ final class ImageLoader: @unchecked Sendable {
         c.httpMaximumConnectionsPerHost = 6
         session = URLSession(configuration: c)
     }
-    private func key(_ url: URL, _ size: Int) -> NSString { "\(size)|\(url.absoluteString)" as NSString }
-    func cached(_ url: URL, maxPixel: Int) -> UIImage? { memory.object(forKey: key(url, maxPixel)) }
+    private func key(_ url: URL, _ size: Int, _ logo: Bool = false) -> NSString { "\(size)|\(logo)|\(url.absoluteString)" as NSString }
+    func cached(_ url: URL, maxPixel: Int, logo: Bool = false) -> UIImage? { memory.object(forKey: key(url, maxPixel, logo)) }
 
-    func image(_ url: URL, maxPixel: Int) async -> UIImage? {
-        if let hit = cached(url, maxPixel: maxPixel) { return hit }
-        guard let (data, _) = try? await session.data(from: url), !Task.isCancelled else { return nil }
+    /// The first of these channel logos that loads, drawn in the app's single dark tone.
+    func logo(_ links: [String], maxPixel: Int) async -> UIImage? {
+        for link in links {
+            guard !Task.isCancelled else { return nil }
+            if let url = URL(string: link), let image = await image(url, maxPixel: maxPixel, logo: true) { return image }
+        }
+        return nil
+    }
+
+    func image(_ url: URL, maxPixel: Int, logo: Bool = false) async -> UIImage? {
+        if let hit = cached(url, maxPixel: maxPixel, logo: logo) { return hit }
+        guard var (data, response) = try? await session.data(from: url), !Task.isCancelled else { return nil }
+        // The logo collection turns away bursts, such as a fast scroll through a long list.
+        if logo, (response as? HTTPURLResponse)?.statusCode == 429 {
+            guard (try? await Task.sleep(for: .seconds(2))) != nil, let again = try? await session.data(from: url) else { return nil }
+            (data, response) = again
+        }
+        if logo, let code = (response as? HTTPURLResponse)?.statusCode, code != 200 { return nil }
+        let bytes = data
         let result = await Task.detached(priority: .utility) { () -> UIImage? in
             let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                             kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: maxPixel]
-            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
                   let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-            return UIImage(cgImage: image)
+            guard logo else { return UIImage(cgImage: image) }
+            // OSN's file ends with a channel name after the network's own mark.
+            let mark = url.fragment == "mark" ? image.cropping(to: CGRect(x: 0, y: 0, width: Int(Double(image.width) * 0.71), height: image.height)) ?? image : image
+            return LogoTone.draw(mark)
         }.value
-        if let result { memory.setObject(result, forKey: key(url, maxPixel), cost: Int(result.size.width * result.size.height * 4)) }
+        if let result { memory.setObject(result, forKey: key(url, maxPixel, logo), cost: Int(result.size.width * result.size.height * 4)) }
         return result
     }
 }
@@ -110,13 +129,29 @@ struct ProgressStrip: View {
 }
 
 struct ChannelLogo: View {
+    let name: String
     let link: String?
     var size: CGFloat = 56
+    @State private var image: UIImage?
     var body: some View {
-        RemoteImage(link: link, maxPixel: 200, fit: true, placeholder: "tv")
-            .padding(6)
+        ZStack {
+            if let image { Image(uiImage: image).resizable().scaledToFit().transition(.opacity) } else {
+                Image(systemName: "tv").font(.ta(.title3)).foregroundStyle(LogoTone.color.opacity(0.5))
+            }
+        }
+            .padding(size * 0.13)
             .frame(width: size, height: size)
+            .background(LinearGradient(colors: [.white.opacity(0.09), .white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
             .background(TA.raised)
+            .accessibilityHidden(true)
+            .task(id: name + (link ?? "")) {
+                let (name, link) = (name, link)
+                let links = await Task.detached(priority: .userInitiated) { LogoBook.shared.links(for: name, panel: link) }.value
+                if let first = links.first.flatMap(URL.init(string:)), let hit = ImageLoader.shared.cached(first, maxPixel: 240, logo: true) { image = hit; return }
+                image = nil
+                let loaded = await ImageLoader.shared.logo(links, maxPixel: 240)
+                if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { image = loaded } }
+            }
             .clipShape(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).strokeBorder(TA.line))
     }

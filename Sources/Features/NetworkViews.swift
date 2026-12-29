@@ -38,24 +38,21 @@ struct NetworkShelf: View {
     }
 }
 
-/// The logo the subscription supplies for the network's channels, or the name when there is none.
+/// The network's own logo, else the one the subscription supplies, else its name.
 struct NetworkLogo: View {
     let network: Network
     let links: [String]
     @State private var image: UIImage?
     var body: some View {
         ZStack {
-            if let image { Image(uiImage: image).renderingMode(.original).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)) } else {
-                Text(network.title).font(.ta(.title2, .bold)).lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(TA.accent)
+            if let image { Image(uiImage: image).resizable().scaledToFit() } else {
+                Text(network.title).font(.ta(.title2, .bold)).lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(LogoTone.color)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: links) {
-            for link in links {
-                guard let url = URL(string: link), let loaded = await ImageLoader.shared.image(url, maxPixel: 400) else { continue }
-                if !Task.isCancelled { withAnimation(.easeOut(duration: 0.2)) { image = loaded } }
-                return
-            }
+            guard let loaded = await ImageLoader.shared.logo([network.logo] + links, maxPixel: 400), !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { image = loaded }
         }
         .accessibilityHidden(true)
     }

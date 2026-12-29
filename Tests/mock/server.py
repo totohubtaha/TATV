@@ -11,7 +11,8 @@ CATS = {"live": ["عام | General", "رياضة | Sports", "أخبار | News",
         "vod": ["أفلام عربية", "Action", "Drama", "4K"], "series": ["مسلسلات عربية", "Sci-Fi", "Comedy"]}
 BRANDS = [("##### BEIN SPORTS #####", "2"), ("AR: beIN SPORTS 10 HD", "2"), ("AR: beIN SPORTS 2 HD", "2"), ("AR: beIN SPORTS 1 HD", "2"), ("AR: beIN SPORTS 1 4K", "2"),
           ("AR|beIN-SPORTS 1 FHD", "2"), ("BeIN Movies 1", "1"), ("بي إن سبورت الإخبارية", "2"), ("OSN Movies Action HD", "5"), ("Yahala HD", "5"), ("OSN Yahala FHD", "1"),
-          ("UK: Sky Sports Main Event FHD", "2"), ("UK: Sky Sports F1 4K", "2"), ("SKY SPORT Football", "2"), ("Sky News", "3"), ("Human Being TV", "1"), ("Crystal One FHD", "1"), ("Crystal One HD", "1")]
+          ("UK: Sky Sports Main Event FHD", "2"), ("UK: Sky Sports F1 4K", "2"), ("SKY SPORT Football", "2"), ("Sky News", "3"), ("Human Being TV", "1"), ("Crystal One FHD", "1"), ("Crystal One HD", "1"),
+          ("MBC 1 HD", "1"), ("AR: MBC2 FHD", "1"), ("MBC Action HD", "1"), ("العربية HD", "3"), ("Al Jazeera HD", "3"), ("AR | Abu Dhabi Sports 1", "2")]
 MOVIES = ["Crystal Night", "ليل الكريستال", "Blue Harbor", "The Quiet Signal", "مدينة الضوء", "Northern Line",
           "Paper Moons", "Glass Garden", "صمت البحر", "Second Orbit", "Afterglow", "Velvet Static"]
 SHOWS = ["Deep Signal", "حارة القمر", "Orbit Nine", "Low Tide", "بيت الريح", "Night Shift"]

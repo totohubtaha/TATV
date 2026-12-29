@@ -53,6 +53,13 @@ check(nets[.bein]?.count == 7 && nets[.bein]?.first?.name == "AR: beIN SPORTS 1 
 check(Set(nets[.osn]?.map(\.name) ?? []) == ["OSN Movies Action HD", "Yahala HD", "OSN Yahala FHD"], "OSN channels, by name or section")
 check(Set(nets[.sky]?.map(\.name) ?? []) == ["UK: Sky Sports Main Event FHD", "UK: Sky Sports F1 4K", "SKY SPORT Football"], "Sky Sports without Sky News")
 check(Network.logos(nets[.osn] ?? []).isEmpty && Network.logos(nets[.bein] ?? []).count == 1 + (nets[.bein]!.contains { $0.logo?.contains("80") == true } ? 1 : 0), "network logos")
+let logos = LogoBook((try? String(contentsOfFile: "Sources/Resources/logos.txt", encoding: .utf8)) ?? "")
+for (name, file) in ["AR: beIN SPORTS 1 4K": "bein-sports-1-mea", "بي إن سبورت 4": "bein-sports-4-mea", "BeIN Movies 1": "bein-movies-1-premiere-mea", "OSN ياهلا": "osn-tv-yahala-ae", "UK: Sky Sports F1 4K": "sky-sports-f1-icon-uk",
+                     "DE: Sky Sport 1 HD": "sky-sport-1-de", "قناة العربية HD": "al-arabiya-ae", "Al Jazeera HD": "aljazeera-uk", "AR: MBC2": "mbc-2-ae", "AR | Abu Dhabi Sports 1": "abu-dhabi-sports-tv-ae"] {
+    check(logos.link(for: name)?.hasSuffix("/" + file + ".png") == true, "logo for \(name): \(logos.link(for: name) ?? "none")")
+}
+check(logos.link(for: "TA Sports 1 HD") == nil && logos.link(for: "News") == nil && logos.link(for: "HD") == nil, "no made-up logos")
+check(logos.links(for: "beIN SPORTS NEWS", panel: "p") == ["p", Network.bein.logo] && logos.links(for: "BeIN Movies 9", panel: nil).isEmpty, "logo order")
 // Tonight, recap, personal channels and stand-ins
 check(Mood.scary.matches("أفلام رعب") && Mood.laugh.matches("EN | Comedy") && !Mood.scary.matches("Drama") && Mood.action.matches("إثارة"), "moods")
 check({ let p = Mood.drama.pool(movies, excluding: [502]); return !p.sure.isEmpty && p.sure.allSatisfy { m in m.categoryID == "3" && m.id != 502 } && p.maybe.allSatisfy { $0.categoryID != "3" } }(), "mood pool")

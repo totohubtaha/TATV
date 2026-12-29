@@ -403,7 +403,9 @@ private struct ChannelDrawer: View {
                         let active = item.id == player.item?.id
                         Button { player.play(item, queue: player.queue, app: app); dismiss() } label: {
                             HStack(spacing: 12) {
-                                ChannelLogo(link: item.artwork, size: 46)
+                                if item.kind == .live { ChannelLogo(name: item.title, link: item.artwork, size: 46) } else {
+                                    RemoteImage(link: item.artwork, maxPixel: 200).frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
                                 Text(item.title).fontWeight(active ? .bold : .regular).foregroundStyle(active ? TA.accent : TA.text).lineLimit(1)
                                 Spacer()
                             }

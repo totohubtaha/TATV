@@ -86,7 +86,7 @@ final class WidgetSync {
                 var seen = Set<Int>()
                 let channels = Array((app.user.channels.compactMap { app.live.snapshot.byID[$0] } + app.recentChannels).filter { seen.insert($0.id).inserted }.prefix(12))
                 // All at once: a slow picture server would otherwise hold up the whole board.
-                let pictures = await Self.pictures(watching.map { ($0.item.artwork, false) } + channels.map { ($0.logo, true) })
+                let pictures = await Self.pictures(watching.map { ([$0.item.artwork].compactMap { $0 }, false) } + channels.map { (LogoBook.shared.links(for: $0.name, panel: $0.logo), true) })
                 next.watching = watching.enumerated().map { i, entry in .init(id: entry.id, title: entry.item.title, subtitle: entry.item.subtitle, progress: entry.progress, image: pictures[i]) }
                 next.channels = channels.enumerated().map { i, channel in .init(id: channel.playItem.id, title: channel.name, image: pictures[watching.count + i]) }
                 next.hours = app.user.stats.total / 3600
@@ -103,13 +103,14 @@ final class WidgetSync {
             WidgetCenter.shared.reloadAllTimelines()
         }
     }
-    nonisolated private static func pictures(_ wanted: [(String?, Bool)]) async -> [Int: Data] {
+    nonisolated private static func pictures(_ wanted: [([String], Bool)]) async -> [Int: Data] {
         await withTaskGroup(of: (Int, Data?).self) { group in
-            for (i, (link, logo)) in wanted.enumerated() {
+            for (i, (links, logo)) in wanted.enumerated() {
                 group.addTask {
-                    guard let link, let url = URL(string: link), let image = await ImageLoader.shared.image(url, maxPixel: logo ? 100 : 240) else { return (i, nil) }
-                    // Logos are often transparent, which JPEG can't keep.
-                    return (i, logo ? image.pngData() : image.jpegData(compressionQuality: 0.72))
+                    // Logos are transparent, which JPEG can't keep.
+                    if logo { return (i, await ImageLoader.shared.logo(links, maxPixel: 120)?.pngData()) }
+                    guard let url = links.first.flatMap(URL.init(string:)), let image = await ImageLoader.shared.image(url, maxPixel: 240) else { return (i, nil) }
+                    return (i, image.jpegData(compressionQuality: 0.72))
                 }
             }
             return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
