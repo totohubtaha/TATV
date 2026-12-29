@@ -9,7 +9,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.1.1"
+    MARKETING_VERSION: "2.1.2"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_BITCODE: NO
@@ -33,7 +33,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: ar
         CFBundleLocalizations: [ar, en]
-        UILaunchScreen: { UIColorName: Ground, UIImageName: Mark }
+        UILaunchScreen: { UIColorName: Ground, UIImageName: LaunchMark }
         UIBackgroundModes: [audio]
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false

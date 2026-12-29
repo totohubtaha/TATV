@@ -18,6 +18,8 @@ shot() { # name, seconds, launch arguments
   local name=$1 wait=$2; shift 2
   limit 20 xcrun simctl terminate "$UDID" $ID 2>/dev/null
   limit 60 xcrun simctl launch --stdout="$PWD/shots/$name.log" --stderr="$PWD/shots/$name.log" "$UDID" $ID -language ar "$@" || say "launch problem: $name"
+  # Slow machines need longer to open the app, so the clock starts once its lists are ready.
+  case "$*" in *testServer*) for _ in $(seq 1 45); do grep -q "TEST live=" "shots/$name.log" 2>/dev/null && break; sleep 1; done;; esac
   sleep "$wait"; limit 30 xcrun simctl io "$UDID" screenshot "shots/$name.png" >/dev/null 2>&1 || say "no screenshot: $name"
   say "done $name"
 }
