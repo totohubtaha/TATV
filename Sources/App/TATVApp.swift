@@ -181,7 +181,7 @@ enum TestHooks {
         for channel in app.live.snapshot.items.prefix(5) where !app.isFavorite(.channel, channel.id) { app.toggleFavorite(.channel, channel.id) }
         app.addWatch(900, PlayItem(kind: .movie, streamID: 1, title: "A"))
         WidgetSync.shared.update(app, locked: false)
-        try? await Task.sleep(for: .seconds(4))
+        for _ in 0..<40 where BoardStore.load()?.watching.contains(where: { $0.image != nil }) != true { try? await Task.sleep(for: .milliseconds(500)) }
         let board = BoardStore.load()
         NSLog("TEST board store: %@", BoardStore.report)
         WidgetSync.shared.update(app, locked: true)
@@ -256,10 +256,13 @@ enum TestHooks {
         case "twin": if let c = app.live.snapshot.items.first(where: { $0.name == "Crystal One FHD" }) { player.play(c.playItem, app: app) }
         case "mp4", "mkv":
             if let m = app.movies.snapshot.items.first(where: { $0.ext == d.string(forKey: "testPlay") }) { player.play(m.playItem(), app: app) }
+        case "resume":
+            // Coming back to a film must start at the saved place, by the clock and on screen.
+            if let m = app.movies.snapshot.items.first(where: { $0.ext == "mkv" }) { player.play(m.playItem(), app: app, startAt: 12) }
         case "jump":
             // A jump while paused must leave a picture on screen.
-            if let m = app.movies.snapshot.items.first(where: { $0.ext == "mkv" }) { player.play(m.playItem(), app: app) }
-            for _ in 0..<40 where player.position < 4 { try? await Task.sleep(for: .milliseconds(500)) }
+            if let m = app.movies.snapshot.items.first(where: { $0.ext == "mkv" }) { player.play(m.playItem(), app: app, fromStart: true) }
+            for _ in 0..<40 where player.position < 4 || !player.hasPicture { try? await Task.sleep(for: .milliseconds(500)) }
             player.pause()
             try? await Task.sleep(for: .seconds(1))
             player.seek(to: 14)

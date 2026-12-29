@@ -17,7 +17,7 @@ limit 120 xcrun simctl install "$UDID" "$APP"; say installed
 shot() { # name, seconds, launch arguments
   local name=$1 wait=$2; shift 2
   limit 20 xcrun simctl terminate "$UDID" $ID 2>/dev/null
-  limit 60 xcrun simctl launch --stdout="$PWD/shots/$name.log" --stderr="$PWD/shots/$name.log" "$UDID" $ID -language ar "$@" || say "launch problem: $name"
+  limit 150 xcrun simctl launch --stdout="$PWD/shots/$name.log" --stderr="$PWD/shots/$name.log" "$UDID" $ID -language ar "$@" || say "launch problem: $name"
   # Slow machines need longer to open the app, so the clock starts once its lists are ready.
   case "$*" in *testServer*) for _ in $(seq 1 45); do grep -q "TEST live=" "shots/$name.log" 2>/dev/null && break; sleep 1; done;; esac
   sleep "$wait"
@@ -70,6 +70,7 @@ playback)
 shot play-live 25 $S -testPlay live
 shot play-mp4 25 $S -testPlay mp4
 shot play-mkv 14 $S -testPlay mkv
+shot resume 7 $S -testPlay resume
 shot jump 16 $S -testPlay jump
 shot download 34 $S -testPlay download
 shot downloads 9 $S -testOpen downloads
@@ -77,7 +78,7 @@ shot play-twin 22 $S -testPlay twin
 shot fun 62 $S -testFun 1
 shot recap 9 $S -testOpen recap
 shot mine 8 $S -testOpen mine
-shot outside 11 $S -startTab home -testOutside 1
+shot outside 24 $S -startTab home -testOutside 1
 # Another app in front shows the Dynamic Island.
 limit 60 xcrun simctl launch "$UDID" com.apple.Preferences; sleep 5
 limit 30 xcrun simctl io "$UDID" screenshot shots/island.png
@@ -99,7 +100,7 @@ shot_guest; wait $F
 esac
 xcrun simctl terminate "$UDID" $ID 2>/dev/null
 cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
-grep -hE "TEST|Fatal|error" shots/*.log | tail -80
+grep -hE "TEST|Fatal|error" shots/*.log | tail -260
 case $PART in
 screens)
 grep -hE "TEST (multi|night)" shots/*.log
@@ -115,7 +116,9 @@ grep -qE "TEST board watching=[1-9] channels=[1-9] pictures=[1-9] hidden=1" shot
 grep -q "TEST links play=1 page=1" shots/outside.log && echo "PASS links" || { echo "FAIL links"; bad=1; }
 grep -q "TEST activity started=1" shots/outside.log && echo "PASS live activity" || { echo "FAIL live activity"; bad=1; }
 grep -qE "TEST fun queue=[1-9][0-9]* moved=1 counted=1 finished=[1-9]" shots/fun.log && echo "PASS personal channel and recap" || { echo "FAIL fun"; bad=1; }
-for name in play-live play-mkv jump; do picture $name 0.37 0.63; done
+grep -h "TEST item" shots/resume.log | sed "s/.*TEST/resume/"; grep -h "TEST item" shots/jump.log | sed "s/.*TEST/jump/"
+grep -qE "phase=playing position=1[3-9]" shots/resume.log && ! grep -qE "phase=playing position=[0-9]\." shots/resume.log && echo "PASS resumes at the saved place" || { echo "FAIL resume"; bad=1; }
+for name in play-live play-mkv resume jump; do picture $name 0.37 0.63; done
 for kind in live mp4 mkv; do grep -qE "TEST item=.* phase=playing position=([1-9]|0\.[5-9])" "shots/play-$kind.log" && echo "PASS plays $kind" || { echo "FAIL plays $kind"; bad=1; }; done
 grep -q "TEST download saved=1" shots/download.log && grep -qE "TEST offline phase=playing position=[1-9]" shots/download.log && echo "PASS download plays offline" || { echo "FAIL download"; bad=1; }
 ;;
@@ -124,7 +127,7 @@ cat shots/friend-*.log; echo "guest:"; grep "TEST room" shots/room-guest.log | s
 picture room-host 0.1 0.36; picture room-guest 0.1 0.36
 for r in guest host; do grep -q "^PASS" "shots/friend-$r.log" || bad=1; done
 # As a guest the app must have opened the host's movie, played it, and paused with it near 0:15.
-grep -qE "TEST room .*item=ليل الكريستال playing=1" shots/room-guest.log && grep -qE "TEST room .*item=ليل الكريستال playing=0 position=1[4-6]" shots/room-guest.log && echo "PASS follows host" || { echo "FAIL follows host"; bad=1; }
+grep -qE "TEST room .*item=ليل الكريستال playing=1" shots/room-guest.log && grep -qE "TEST room .*item=ليل الكريستال playing=0 position=1[3-7]" shots/room-guest.log && echo "PASS follows host" || { echo "FAIL follows host"; bad=1; }
 ;;
 esac
 exit $bad

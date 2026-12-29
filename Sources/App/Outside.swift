@@ -82,12 +82,13 @@ final class WidgetSync {
             var (r, g, b): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
             if UIColor(TA.accent).getRed(&r, green: &g, blue: &b, alpha: nil) { next.accent = [Double(r), Double(g), Double(b)] }
             if app.current != nil, !app.choosing, !locked, !app.profile.locked {
-                for entry in app.continueWatching.prefix(8) {
-                    next.watching.append(.init(id: entry.id, title: entry.item.title, subtitle: entry.item.subtitle, progress: entry.progress, image: await picture(entry.item.artwork, 240)))
-                }
+                let watching = Array(app.continueWatching.prefix(8))
                 var seen = Set<Int>()
-                let channels = (app.user.channels.compactMap { app.live.snapshot.byID[$0] } + app.recentChannels).filter { seen.insert($0.id).inserted }
-                for channel in channels.prefix(12) { next.channels.append(.init(id: channel.playItem.id, title: channel.name, image: await picture(channel.logo, 100, png: true))) }
+                let channels = Array((app.user.channels.compactMap { app.live.snapshot.byID[$0] } + app.recentChannels).filter { seen.insert($0.id).inserted }.prefix(12))
+                // All at once: a slow picture server would otherwise hold up the whole board.
+                let pictures = await Self.pictures(watching.map { ($0.item.artwork, false) } + channels.map { ($0.logo, true) })
+                next.watching = watching.enumerated().map { i, entry in .init(id: entry.id, title: entry.item.title, subtitle: entry.item.subtitle, progress: entry.progress, image: pictures[i]) }
+                next.channels = channels.enumerated().map { i, channel in .init(id: channel.playItem.id, title: channel.name, image: pictures[watching.count + i]) }
                 next.hours = app.user.stats.total / 3600
                 next.streak = app.user.stats.streak()
                 next.days = app.user.stats.days.filter { $0.value >= 60 }.keys.sorted().suffix(400)
@@ -102,10 +103,17 @@ final class WidgetSync {
             WidgetCenter.shared.reloadAllTimelines()
         }
     }
-    private func picture(_ link: String?, _ size: Int, png: Bool = false) async -> Data? {
-        guard let link, let url = URL(string: link), let image = await ImageLoader.shared.image(url, maxPixel: size) else { return nil }
-        // Logos are often transparent, which JPEG can't keep.
-        return png ? image.pngData() : image.jpegData(compressionQuality: 0.72)
+    nonisolated private static func pictures(_ wanted: [(String?, Bool)]) async -> [Int: Data] {
+        await withTaskGroup(of: (Int, Data?).self) { group in
+            for (i, (link, logo)) in wanted.enumerated() {
+                group.addTask {
+                    guard let link, let url = URL(string: link), let image = await ImageLoader.shared.image(url, maxPixel: logo ? 100 : 240) else { return (i, nil) }
+                    // Logos are often transparent, which JPEG can't keep.
+                    return (i, logo ? image.pngData() : image.jpegData(compressionQuality: 0.72))
+                }
+            }
+            return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
+        }
     }
 }
 
