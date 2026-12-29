@@ -6,3 +6,8 @@ __pycache__/
 build-sim/
 coretest
 friend
+
+# Licensed font files must never be committed.
+*.otf
+*.ttf
+*.dat

@@ -22,14 +22,14 @@ struct DetailHeader: View {
             .onDisappear { Tilt.shared.end() }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(title).font(.largeTitle.bold()).lineLimit(3).minimumScaleFactor(0.7)
+                    Text(title).font(.ta(.largeTitle, .bold)).lineLimit(3).minimumScaleFactor(0.7)
                     HStack(spacing: 10) {
                         if rating > 0 {
                             Label { Text(rating, format: .number.precision(.fractionLength(1))) } icon: { Image(systemName: "star.fill").foregroundStyle(TA.star) }
                         }
                         Text(facts.filter { !$0.isEmpty }.joined(separator: " · ")).lineLimit(1)
                     }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(TA.text.opacity(0.8))
+                    .font(.ta(.subheadline, .medium)).foregroundStyle(TA.text.opacity(0.8))
                 }
                 .shadow(color: .black.opacity(0.6), radius: 10)
                 .padding(.horizontal, 18)
@@ -58,7 +58,7 @@ struct MovieDetail: View {
                         .buttonStyle(.plain)
                         if saved != nil {
                             Button { player.play(item, app: app, fromStart: true) } label: {
-                                Image(systemName: "arrow.counterclockwise").font(.title3).foregroundStyle(TA.text).frame(width: 52, height: 52).glass(Circle(), interactive: true).contentShape(Circle())
+                                Image(systemName: "arrow.counterclockwise").font(.ta(.title3)).foregroundStyle(TA.text).frame(width: 52, height: 52).glass(Circle(), interactive: true).contentShape(Circle())
                             }
                             .buttonStyle(.plain).accessibilityLabel(L("من البداية", "Start over"))
                         }
@@ -67,9 +67,14 @@ struct MovieDetail: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                if let plot = info?.plot { Text(plot).lineSpacing(5).foregroundStyle(TA.text.opacity(0.85)).padding(.horizontal, 18) }
-                people(L("إخراج", "Director"), info?.director)
-                people(L("بطولة", "Cast"), info?.cast)
+                if let info, info.plot != nil || info.director != nil || info.cast != nil {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if let plot = info.plot { Text(plot).lineSpacing(5) }
+                        people(L("إخراج", "Director"), info.director)
+                        people(L("بطولة", "Cast"), info.cast)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(18).glassCard(28).padding(.horizontal, 14)
+                }
             }
             .padding(.bottom, 32)
         }
@@ -82,10 +87,9 @@ struct MovieDetail: View {
     @ViewBuilder private func people(_ title: String, _ value: String?) -> some View {
         if let value {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.subheadline.weight(.semibold))
-                Text(value).font(.subheadline).foregroundStyle(TA.muted)
+                Text(title).font(.ta(.subheadline, .semibold))
+                Text(value).font(.ta(.subheadline)).foregroundStyle(TA.text.opacity(0.75))
             }
-            .padding(.horizontal, 18)
         }
     }
 }
@@ -122,7 +126,7 @@ struct ShowDetail: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                if let plot = info?.plot ?? show.plot { Text(plot).lineSpacing(5).foregroundStyle(TA.text.opacity(0.85)).padding(.horizontal, 18) }
+                if let plot = info?.plot ?? show.plot { Text(plot).lineSpacing(5).frame(maxWidth: .infinity, alignment: .leading).padding(18).glassCard(28).padding(.horizontal, 14) }
                 if let info {
                     if info.seasons.isEmpty { EmptyNote(icon: "tray", title: L("لا توجد حلقات بعد", "No episodes yet")) }
                     if info.seasons.count > 1 {
@@ -174,17 +178,18 @@ struct ShowDetail: View {
                     .overlay(alignment: .bottom) { if let saved { ProgressStrip(value: saved.progress).padding(6) } }
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: "\(episode.number). \(episode.title)").font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                    if episode.duration > 0 { Text(clock(episode.duration)).font(.caption).foregroundStyle(TA.muted) }
+                    Text(verbatim: "\(episode.number). \(episode.title)").font(.ta(.subheadline, .semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                    if episode.duration > 0 { Text(clock(episode.duration)).font(.ta(.caption)).foregroundStyle(TA.muted) }
                 }
                 Spacer(minLength: 0)
                 if saved?.isFinished == true { Image(systemName: "checkmark.circle.fill").foregroundStyle(TA.accent) }
             }
-            .padding(.leading, 18).contentShape(Rectangle())
+            .padding(.leading, 10).padding(.vertical, 10).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        DownloadButton(item: item, plain: true).padding(.trailing, 8)
+        DownloadButton(item: item, plain: true).padding(.trailing, 6)
         }
+        .glassCard(24, interactive: true).padding(.horizontal, 14)
     }
 }
 
@@ -202,7 +207,7 @@ struct GuideView: View {
                 LazyVStack(spacing: 8) {
                     if let entries {
                         if entries.isEmpty { EmptyNote(icon: "calendar", title: L("لا يوجد دليل برامج لهذه القناة", "This channel has no programme guide")).padding(.top, 80) }
-                        if reminders.denied { Label(L("الإشعارات مقفلة. فعّلها لتطبيق TA TV من إعدادات الآيفون.", "Notifications are off. Turn them on for TA TV in iPhone Settings."), systemImage: "bell.slash").font(.subheadline).foregroundStyle(TA.star).padding(8) }
+                        if reminders.denied { Label(L("الإشعارات مقفلة. فعّلها لتطبيق TA TV من إعدادات الآيفون.", "Notifications are off. Turn them on for TA TV in iPhone Settings."), systemImage: "bell.slash").font(.ta(.subheadline)).foregroundStyle(TA.star).padding(8) }
                         ForEach(entries) { row($0).id($0.id) }
                     } else { ProgressView().padding(.top, 120) }
                 }
@@ -237,23 +242,23 @@ struct GuideView: View {
         } label: {
             HStack(alignment: .top, spacing: 14) {
                 VStack(spacing: 2) {
-                    Text(entry.start, format: .dateTime.hour().minute()).font(.subheadline.weight(.semibold)).monospacedDigit()
-                    Text(entry.start, format: .dateTime.weekday(.abbreviated)).font(.caption2).foregroundStyle(TA.muted)
+                    Text(entry.start, format: .dateTime.hour().minute()).font(.ta(.subheadline, .semibold)).monospacedDigit()
+                    Text(entry.start, format: .dateTime.weekday(.abbreviated)).font(.ta(.caption2)).foregroundStyle(TA.muted)
                 }
                 .frame(width: 74)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(entry.title).font(.subheadline.weight(.semibold))
-                    if !entry.text.isEmpty { Text(entry.text).font(.caption).foregroundStyle(TA.muted).lineLimit(2) }
+                    Text(entry.title).font(.ta(.subheadline, .semibold))
+                    if !entry.text.isEmpty { Text(entry.text).font(.ta(.caption)).foregroundStyle(TA.muted).lineLimit(2) }
                     if isNow { ProgressStrip(value: entry.progress(at: .now)) }
                 }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                if isNow { Text(L("الآن", "Now")).font(.caption.bold()).foregroundStyle(TA.live) }
+                if isNow { Text(L("الآن", "Now")).font(.ta(.caption, .bold)).foregroundStyle(TA.live) }
                 if ahead { Image(systemName: reminded ? "bell.fill" : "bell").foregroundStyle(reminded ? TA.accent : TA.muted).accessibilityLabel(reminded ? L("إلغاء التذكير", "Cancel reminder") : L("ذكّرني", "Remind me")) }
                 if replay { Image(systemName: "gobackward").foregroundStyle(TA.accent).accessibilityLabel(L("إعادة", "Replay")) }
             }
             .foregroundStyle(TA.text).opacity(entry.end <= .now && !replay ? 0.5 : 1)
             .padding(14)
-            .background(Color.white.opacity(isNow ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .glassCard(22, tint: isNow ? TA.accent.opacity(0.2) : nil, interactive: true)
         }
         .buttonStyle(PressStyle()).disabled(!isNow && !replay && !ahead)
         .sensoryFeedback(.success, trigger: reminded)

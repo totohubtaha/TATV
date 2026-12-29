@@ -24,6 +24,8 @@ S="-testServer http://127.0.0.1:8099"
 shot login 6
 shot home 16 $S -startTab home
 shot home-cinema 14 $S -startTab home -theme cinema
+shot settings 10 $S -testOpen settings
+shot editor 10 $S -testOpen editor
 shot themes 9 $S -testOpen themes -theme violet
 shot movie 12 $S -testOpen movie
 shot guide 12 $S -testOpen guide -theme emerald
@@ -48,6 +50,11 @@ limit 20 xcrun simctl terminate "$UDID" $ID 2>/dev/null
 shot_guest() { shot room-guest 30 $S -testRoom "$ROOM" -testRole guest; }
 ./friend host "$ROOM" 55 > shots/friend-host.log 2>&1 & F=$!
 shot_guest; wait $F
+# The typeface isn't in the repository, so its loader is checked with one of the Mac's own fonts.
+python3 Tests/pack_font.py "/System/Library/Fonts/Supplemental/Arial Unicode.ttf" "$PWD/shots/test.dat"
+shot font 10 $S -startTab home -testFont "$PWD/shots/test.dat"; rm -f shots/test.dat
+# Last, because every launch after this asks who is watching.
+shot profiles 16 $S -testProfiles 1
 xcrun simctl terminate "$UDID" $ID 2>/dev/null
 cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
 grep -hE "TEST|Fatal|error" shots/*.log | tail -80
@@ -58,4 +65,6 @@ for r in guest host; do grep -q "^PASS" "shots/friend-$r.log" || bad=1; done
 # As a guest the app must have opened the host's movie, played it, and paused with it near 0:15.
 grep -qE "TEST room .*item=ليل الكريستال playing=1" shots/room-guest.log && grep -qE "TEST room .*item=ليل الكريستال playing=0 position=1[4-6]" shots/room-guest.log && echo "PASS follows host" || { echo "FAIL follows host"; bad=1; }
 grep -q "TEST download saved=1" shots/download.log && grep -qE "TEST offline phase=playing position=[1-9]" shots/download.log && echo "PASS download plays offline" || { echo "FAIL download"; bad=1; }
+grep -qE "TEST font=Arial" shots/font.log && echo "PASS typeface loads" || { echo "FAIL typeface"; bad=1; }
+grep -q "TEST profiles apart=1 back=1 saved=1" shots/profiles.log && echo "PASS profiles" || { echo "FAIL profiles"; bad=1; }
 exit $bad

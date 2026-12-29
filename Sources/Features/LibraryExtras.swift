@@ -26,7 +26,7 @@ struct DownloadButton: View {
                 case nil: Image(systemName: "arrow.down.circle")
                 }
             }
-            .font(.title3).foregroundStyle(TA.text).frame(width: 46, height: 46).contentShape(Circle())
+            .font(.ta(.title3)).foregroundStyle(TA.text).frame(width: 46, height: 46).contentShape(Circle())
             if plain { face } else { face.glass(Circle(), interactive: true) }
         }
         .buttonStyle(.plain)
@@ -50,13 +50,13 @@ struct DownloadsView: View {
                 HStack(spacing: 13) {
                     Color.clear.frame(width: 54, height: 78).overlay { RemoteImage(link: entry.item.artwork, maxPixel: 200) }.clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(entry.item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                        if !entry.item.subtitle.isEmpty { Text(entry.item.subtitle).font(.caption).foregroundStyle(TA.muted) }
+                        Text(entry.item.title).font(.ta(.subheadline, .semibold)).lineLimit(2)
+                        if !entry.item.subtitle.isEmpty { Text(entry.item.subtitle).font(.ta(.caption)).foregroundStyle(TA.muted) }
                         switch entry.state {
-                        case .done: Text(entry.bytes.formatted(.byteCount(style: .file))).font(.caption).foregroundStyle(TA.muted)
-                        case .failed: Text(L("توقف التحميل. اضغط لإعادة المحاولة.", "Download stopped. Tap to retry.")).font(.caption).foregroundStyle(TA.live)
-                        case .waiting: Text(L("في الانتظار", "Waiting")).font(.caption).foregroundStyle(TA.muted)
-                        case .running: ProgressStrip(value: entry.progress); Text(entry.bytes.formatted(.byteCount(style: .file))).font(.caption).foregroundStyle(TA.muted)
+                        case .done: Text(entry.bytes.formatted(.byteCount(style: .file))).font(.ta(.caption)).foregroundStyle(TA.muted)
+                        case .failed: Text(L("توقف التحميل. اضغط لإعادة المحاولة.", "Download stopped. Tap to retry.")).font(.ta(.caption)).foregroundStyle(TA.live)
+                        case .waiting: Text(L("في الانتظار", "Waiting")).font(.ta(.caption)).foregroundStyle(TA.muted)
+                        case .running: ProgressStrip(value: entry.progress); Text(entry.bytes.formatted(.byteCount(style: .file))).font(.ta(.caption)).foregroundStyle(TA.muted)
                         }
                     }
                     Spacer(minLength: 0)
@@ -68,10 +68,11 @@ struct DownloadsView: View {
                 }
                 .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
                 .swipeActions { Button(L("حذف", "Delete"), role: .destructive) { DownloadStore.shared.remove(entry) } }
-                .listRowBackground(Color.white.opacity(0.055))
+                .padding(11).glassCard(24, interactive: true)
+                .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 14))
             }
         }
-        .scrollContentBackground(.hidden).screenBackground()
+        .listStyle(.plain).scrollContentBackground(.hidden).screenBackground()
         .navigationTitle(L("التنزيلات", "Downloads")).toolbarTitleDisplayMode(.inline)
     }
 }
@@ -91,6 +92,7 @@ struct HiddenSectionsView: View {
                     group(L("الأفلام", "Movies"), .movie, app.movies.full.categories)
                     group(L("المسلسلات", "Series"), .show, app.shows.full.categories)
                 }
+                .scrollContentBackground(.hidden)
                 .searchable(text: $text, prompt: L("ابحث عن قسم", "Find a section"))
             } else if refused {
                 EmptyNote(icon: "lock.fill", title: L("تحتاج تأكيد هويتك", "Confirm it's you"), action: (L("حاول مرة ثانية", "Try again"), { Task { await ask() } }))
@@ -107,11 +109,11 @@ struct HiddenSectionsView: View {
     @ViewBuilder private func group(_ title: String, _ kind: FavoriteKind, _ categories: [MediaCategory]) -> some View {
         let shown = text.isEmpty ? categories : categories.filter { foldForSearch($0.name).contains(foldForSearch(text)) }
         if !shown.isEmpty {
-            Section(title) {
+            Section {
                 ForEach(shown) { c in
-                    Toggle(c.name, isOn: Binding(get: { !app.isHidden(kind, c.id) }, set: { app.setHidden(kind, c.id, !$0) }))
+                    Toggle(c.name, isOn: Binding(get: { !app.isHidden(kind, c.id) }, set: { app.setHidden(kind, c.id, !$0) })).listRowBackground(TA.row)
                 }
-            }
+            } header: { FormHead(title) }
         }
     }
 }

@@ -94,7 +94,7 @@ private struct MiniControls: View {
         }
     }
     private func button(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).font(.headline).foregroundStyle(.white).frame(width: 46, height: 46).glass(Circle(), interactive: true).contentShape(Circle()) }
+        Button(action: action) { Image(systemName: icon).font(.ta(.headline)).foregroundStyle(.white).frame(width: 46, height: 46).glass(Circle(), interactive: true).contentShape(Circle()) }
             .buttonStyle(.plain).accessibilityLabel(label)
     }
 }
@@ -155,8 +155,8 @@ struct PlayerControls: View {
         HStack(spacing: 10) {
             round("chevron.down", L("تصغير", "Minimise")) { player.presentation = .mini }
             VStack(alignment: .leading, spacing: 1) {
-                Text(player.item?.title ?? "").font(.headline).lineLimit(1)
-                if let sub = player.item?.subtitle, !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1) }
+                Text(player.item?.title ?? "").font(.ta(.headline)).lineLimit(1)
+                if let sub = player.item?.subtitle, !sub.isEmpty { Text(sub).font(.ta(.caption)).foregroundStyle(.white.opacity(0.75)).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).shadow(radius: 6)
             HStack(spacing: 0) {
@@ -164,7 +164,7 @@ struct PlayerControls: View {
                     if room.active { room.chatOpen.toggle() } else { roomSheet = true }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if room.unread > 0 { Text(verbatim: "\(min(room.unread, 99))").font(.caption2.bold()).padding(.horizontal, 5).background(TA.live, in: Capsule()).offset(x: -2, y: 5).allowsHitTesting(false) }
+                    if room.unread > 0 { Text(verbatim: "\(min(room.unread, 99))").font(.ta(.caption2, .bold)).padding(.horizontal, 5).background(TA.live, in: Capsule()).offset(x: -2, y: 5).allowsHitTesting(false) }
                 }
                 bare("pip.enter", L("نافذة عائمة", "Picture in Picture")) { player.togglePictureInPicture() }
                 if player.engineKind == .apple { RoutePicker().frame(width: 44, height: 46).accessibilityLabel("AirPlay") }
@@ -203,7 +203,7 @@ struct PlayerControls: View {
             }
             Divider()
             Button(L("إغلاق المشغل", "Close player"), systemImage: "xmark", role: .destructive) { player.close() }
-        } label: { Image(systemName: "ellipsis").font(.body.weight(.semibold)).frame(width: 44, height: 46).contentShape(Rectangle()) }
+        } label: { Image(systemName: "ellipsis").font(.ta(.body, .semibold)).frame(width: 44, height: 46).contentShape(Rectangle()) }
             .accessibilityLabel(L("خيارات", "Options"))
     }
 
@@ -233,7 +233,7 @@ struct PlayerControls: View {
     private var hostNote: some View {
         HStack(spacing: 10) {
             if player.phase == .loading { ProgressView().tint(.white) } else { Image(systemName: "crown.fill").foregroundStyle(TA.star) }
-            Text(L("صاحب الغرفة يتحكم بالتشغيل", "The host controls playback")).font(.subheadline.weight(.semibold))
+            Text(L("صاحب الغرفة يتحكم بالتشغيل", "The host controls playback")).font(.ta(.subheadline, .semibold))
         }
         .padding(.horizontal, 18).frame(height: 46).glass(Capsule()).allowsHitTesting(false)
     }
@@ -243,14 +243,14 @@ struct PlayerControls: View {
             if player.item?.isLive == true {
                 HStack(spacing: 7) {
                     Circle().fill(TA.live).frame(width: 8, height: 8)
-                    Text(L("مباشر", "LIVE")).font(.subheadline.bold())
+                    Text(L("مباشر", "LIVE")).font(.ta(.subheadline, .bold))
                 }
                 .padding(.horizontal, 16).frame(height: 46).glass(Capsule())
                 Spacer()
                 if player.queue.count > 1, !player.followsHost { round("list.bullet", L("القنوات", "Channels")) { channels = true } }
             } else {
                 HStack(spacing: 12) {
-                    Text(clock(scrub ?? player.position)).font(.footnote.weight(.semibold)).monospacedDigit()
+                    Text(clock(scrub ?? player.position)).font(.ta(.footnote, .semibold)).monospacedDigit()
                     Slider(value: Binding(get: { min(scrub ?? player.position, max(player.duration, 1)) }, set: { scrub = $0 }), in: 0...max(player.duration, 1)) { editing in
                         if editing { hideTask?.cancel() } else {
                             if let scrub { player.seek(to: scrub) }
@@ -260,7 +260,7 @@ struct PlayerControls: View {
                     }
                     .tint(TA.accent).disabled(player.duration <= 0 || player.followsHost)
                     .accessibilityLabel(L("موضع التشغيل", "Playback position"))
-                    Text(clock(player.duration)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(.white.opacity(0.75))
+                    Text(clock(player.duration)).font(.ta(.footnote, .semibold)).monospacedDigit().foregroundStyle(.white.opacity(0.75))
                 }
                 .padding(.horizontal, 18).frame(height: 56).glass(Capsule(), interactive: true)
                 if player.item?.kind == .episode, player.hasNext, !player.followsHost { round("forward.end.fill", L("الحلقة التالية", "Next episode")) { player.step(1) } }
@@ -274,10 +274,10 @@ struct PlayerControls: View {
 
     private var failure: some View {
         VStack(spacing: 14) {
-            Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(TA.star)
-            Text(L("تعذّر تشغيل هذا البث", "This stream couldn't be played")).font(.headline)
+            Image(systemName: "exclamationmark.triangle").font(.ta(.largeTitle)).foregroundStyle(TA.star)
+            Text(L("تعذّر تشغيل هذا البث", "This stream couldn't be played")).font(.ta(.headline))
             Text(L("قد يكون متوقفًا من المصدر، أو وصل حسابك لحد الأجهزة.", "It may be down, or your account has reached its device limit."))
-                .font(.subheadline).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center)
+                .font(.ta(.subheadline)).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center)
             Button { player.retry() } label: { PrimaryLabel(title: L("حاول مرة ثانية", "Try again"), icon: "arrow.clockwise") }.buttonStyle(.plain)
         }
         .padding(24).frame(maxWidth: 340).glass(RoundedRectangle(cornerRadius: 30, style: .continuous)).padding(20)
@@ -288,7 +288,7 @@ struct PlayerControls: View {
             .buttonStyle(.plain).accessibilityLabel(label)
     }
     private func bare(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).font(.body.weight(.semibold)).frame(width: 44, height: 46).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(label)
+        Button(action: action) { Image(systemName: icon).font(.ta(.body, .semibold)).frame(width: 44, height: 46).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(label)
     }
 
     // MARK: Gestures
@@ -303,12 +303,12 @@ struct PlayerControls: View {
             .frame(maxHeight: .infinity, alignment: .top).padding(.top, max(insets.top, 16) + 60).allowsHitTesting(false)
         }
         if skipHint != 0 {
-            Text(verbatim: "\(skipHint > 0 ? "+" : "−")\(Int(abs(skipHint)))").font(.title2.bold()).monospacedDigit()
+            Text(verbatim: "\(skipHint > 0 ? "+" : "−")\(Int(abs(skipHint)))").font(.ta(.title2, .bold)).monospacedDigit()
                 .frame(width: 84, height: 84).glass(Circle())
                 .frame(maxWidth: .infinity, alignment: skipHint > 0 ? .trailing : .leading).padding(.horizontal, 50).allowsHitTesting(false)
         }
         if speeding {
-            Label { Text(verbatim: "2×") } icon: { Image(systemName: "forward.fill") }.font(.headline).padding(.horizontal, 18).frame(height: 42).glass(Capsule())
+            Label { Text(verbatim: "2×") } icon: { Image(systemName: "forward.fill") }.font(.ta(.headline)).padding(.horizontal, 18).frame(height: 42).glass(Capsule())
                 .frame(maxHeight: .infinity, alignment: .top).padding(.top, max(insets.top, 16) + 60).allowsHitTesting(false)
         }
     }

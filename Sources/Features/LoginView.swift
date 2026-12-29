@@ -21,9 +21,9 @@ struct LoginView: View {
                 Image("Mark").resizable().scaledToFit().frame(height: adding ? 110 : 160)
                     .shadow(color: TA.indigo.opacity(0.9), radius: 40)
                     .accessibilityHidden(true)
-                Text(verbatim: "TA TV").font(.largeTitle.bold()).padding(.top, 14)
+                Text(verbatim: "TA TV").font(.ta(.largeTitle, .bold)).padding(.top, 14)
                 Text(L("أدخل بيانات اشتراكك وابدأ المشاهدة", "Enter your subscription details to start watching"))
-                    .font(.subheadline).foregroundStyle(TA.muted).multilineTextAlignment(.center).padding(.bottom, 28)
+                    .font(.ta(.subheadline)).foregroundStyle(TA.muted).multilineTextAlignment(.center).padding(.bottom, 28)
 
                 VStack(spacing: 0) {
                     field("server.rack", L("السيرفر", "Server")) {
@@ -53,7 +53,7 @@ struct LoginView: View {
                 .glass(RoundedRectangle(cornerRadius: 26, style: .continuous))
 
                 if let problem {
-                    Label(problem, systemImage: "exclamationmark.circle.fill").font(.subheadline).foregroundStyle(TA.live)
+                    Label(problem, systemImage: "exclamationmark.circle.fill").font(.ta(.subheadline)).foregroundStyle(TA.live)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 14).padding(.horizontal, 6)
                 }
                 GlassGroup {
@@ -63,7 +63,7 @@ struct LoginView: View {
                             .opacity(address.isEmpty ? 0.55 : 1)
                         Button(action: paste) {
                             Label(L("لصق رابط الاشتراك كاملًا", "Paste the full playlist link"), systemImage: "doc.on.clipboard")
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(TA.text)
+                                .font(.ta(.subheadline, .semibold)).foregroundStyle(TA.text)
                                 .frame(maxWidth: .infinity, minHeight: 50).glass(Capsule(), interactive: true).contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
@@ -71,7 +71,7 @@ struct LoginView: View {
                 }
                 .padding(.top, 18)
                 Text(L("بياناتك تُحفظ داخل جهازك، ولا تُرسل إلا إلى سيرفر اشتراكك.", "Your details stay on this device and are sent only to your provider's server."))
-                    .font(.footnote).foregroundStyle(TA.muted).multilineTextAlignment(.center).padding(.top, 20)
+                    .font(.ta(.footnote)).foregroundStyle(TA.muted).multilineTextAlignment(.center).padding(.top, 20)
             }
             .padding(.horizontal, 22).padding(.top, adding ? 24 : 50).padding(.bottom, 40)
             .frame(maxWidth: 480).frame(maxWidth: .infinity)
@@ -91,7 +91,7 @@ struct LoginView: View {
     private func field(_ icon: String, _ title: String, @ViewBuilder content: () -> some View) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon).foregroundStyle(TA.accent).frame(width: 24)
-            Text(title).font(.subheadline).foregroundStyle(TA.muted).frame(width: 92, alignment: .leading)
+            Text(title).font(.ta(.subheadline)).foregroundStyle(TA.muted).frame(width: 92, alignment: .leading)
             HStack(spacing: 0) { content() }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .environment(\.layoutDirection, .leftToRight)

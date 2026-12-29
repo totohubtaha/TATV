@@ -98,11 +98,11 @@ struct ChannelRow: View {
                     ChannelLogo(link: channel.logo)
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 6) {
-                            Text(channel.name).font(.callout.weight(.semibold)).foregroundStyle(active ? TA.accent : TA.text).lineLimit(1)
-                            if active { Image(systemName: "waveform").font(.caption).foregroundStyle(TA.accent).symbolEffect(.variableColor.iterative) }
+                            Text(channel.name).font(.ta(.callout, .semibold)).foregroundStyle(active ? TA.accent : TA.text).lineLimit(1)
+                            if active { Image(systemName: "waveform").font(.ta(.caption)).foregroundStyle(TA.accent).symbolEffect(.variableColor.iterative) }
                         }
                         if let now {
-                            Text(now.title).font(.caption).foregroundStyle(TA.muted).lineLimit(1)
+                            Text(now.title).font(.ta(.caption)).foregroundStyle(TA.muted).lineLimit(1)
                             ProgressStrip(value: now.progress(at: .now))
                         }
                     }
@@ -118,9 +118,7 @@ struct ChannelRow: View {
             FavoriteButton(kind: .channel, id: channel.id, plain: true)
         }
         .padding(.vertical, 9).padding(.leading, 11).padding(.trailing, 4)
-        // Rows are plain surfaces: glass is kept for controls, as the system does, so long lists stay fast.
-        .background(Color.white.opacity(active ? 0.11 : 0.055), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(active ? TA.accent.opacity(0.5) : TA.line))
+        .glassCard(24, tint: active ? TA.accent.opacity(0.25) : nil, interactive: true)
         .task {
             // Skip rows that only fly past while scrolling.
             try? await Task.sleep(for: .milliseconds(450))

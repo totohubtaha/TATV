@@ -7,6 +7,7 @@ struct HomeView: View {
     @Environment(WatchRoom.self) private var room
     @State private var settings = false
     @State private var roomSheet = false
+    @State private var editing: Profile?
     @State private var latestMovies: [Movie] = []
     @State private var topMovies: [Movie] = []
     @State private var latestShows: [Show] = []
@@ -21,14 +22,14 @@ struct HomeView: View {
                     if !app.downloads.isEmpty {
                         NavigationLink { DownloadsView() } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundStyle(TA.accent)
-                                Text(L("التنزيلات", "Downloads")).font(.headline)
+                                Image(systemName: "arrow.down.circle.fill").font(.ta(.title2)).foregroundStyle(TA.accent)
+                                Text(L("التنزيلات", "Downloads")).font(.ta(.headline))
                                 Spacer()
                                 Text(app.downloads.count, format: .number).foregroundStyle(TA.muted)
-                                Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(TA.muted)
+                                Image(systemName: "chevron.forward").font(.ta(.footnote, .bold)).foregroundStyle(TA.muted)
                             }
                             .foregroundStyle(TA.text).padding(.horizontal, 18).frame(minHeight: 60)
-                            .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .glassCard(24, interactive: true)
                         }
                         .buttonStyle(PressStyle()).padding(.horizontal, 18).padding(.top, 8)
                     }
@@ -50,7 +51,7 @@ struct HomeView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     HStack(spacing: 8) {
                         Image("Mark").renderingMode(.original).resizable().scaledToFit().frame(width: 21, height: 32).accessibilityHidden(true)
-                        Text(verbatim: "TA TV").font(.headline.bold()).fixedSize()
+                        Text(verbatim: "TA TV").font(.ta(.headline, .bold)).fixedSize()
                     }
                     .padding(.horizontal, 6)
                 }
@@ -60,13 +61,26 @@ struct HomeView: View {
                         .accessibilityLabel(L("مشاهدة مع الأصدقاء", "Watch together"))
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { settings = true } label: { Image(systemName: "gearshape.fill") }.accessibilityLabel(L("الإعدادات", "Settings"))
+                    Menu {
+                        if app.profiles.count > 1 {
+                            Section {
+                                ForEach(app.profiles) { p in
+                                    Button { Task { await app.select(p) } } label: { Label(p.name, systemImage: p.id == app.profile.id ? "checkmark" : p.locked ? "lock" : "person") }
+                                }
+                            }
+                        }
+                        Button(L("تعديل بروفايلي", "Edit my profile"), systemImage: "pencil") { editing = app.profile }
+                        Button(app.profiles.count > 1 ? L("كل البروفايلات", "All profiles") : L("إضافة بروفايل", "Add a profile"), systemImage: "person.2.crop.square.stack") { player.close(); app.choosing = true }
+                        Button(L("الإعدادات", "Settings"), systemImage: "gearshape") { settings = true }
+                    } label: { ProfileAvatar(profile: app.profile, size: 32) }
+                        .accessibilityLabel(L("بروفايل \(app.profile.name) والإعدادات", "\(app.profile.name)'s profile and settings"))
                 }
             }
             .toolbarTitleDisplayMode(.inline)
             .mediaDestinations()
         }
         .sheet(isPresented: $settings) { SettingsView() }
+        .sheet(item: $editing) { ProfileEditor(profile: $0, isNew: false) }
         .sheet(isPresented: $roomSheet) { RoomSheet() }
         .task(id: app.movies.snapshot.items.count) {
             let items = app.movies.snapshot.items
@@ -117,12 +131,12 @@ struct HomeView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Color.clear.frame(width: 190, height: 107)
                                     .overlay { RemoteImage(link: entry.item.artwork) }
-                                    .overlay { Image(systemName: "play.fill").font(.title3).frame(width: 46, height: 46).glass(Circle()) }
+                                    .overlay { Image(systemName: "play.fill").font(.ta(.title3)).frame(width: 46, height: 46).glass(Circle()) }
                                     .overlay(alignment: .bottom) { ProgressStrip(value: entry.progress).padding(9) }
                                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                Text(entry.item.title).font(.footnote.weight(.semibold)).lineLimit(1)
+                                Text(entry.item.title).font(.ta(.footnote, .semibold)).lineLimit(1)
                                 Text(entry.item.subtitle.isEmpty ? L("باقي \(clock(entry.duration - entry.position))", "\(clock(entry.duration - entry.position)) left") : entry.item.subtitle)
-                                    .font(.caption).foregroundStyle(TA.muted).lineLimit(1)
+                                    .font(.ta(.caption)).foregroundStyle(TA.muted).lineLimit(1)
                             }
                             .frame(width: 190).foregroundStyle(TA.text)
                         }
@@ -145,7 +159,7 @@ struct HomeView: View {
                         Button { player.play(channel.playItem, queue: channels.map(\.playItem), app: app) } label: {
                             VStack(spacing: 6) {
                                 ChannelLogo(link: channel.logo, size: 74)
-                                Text(channel.name).font(.caption).foregroundStyle(TA.text).lineLimit(1).frame(width: 78)
+                                Text(channel.name).font(.ta(.caption)).foregroundStyle(TA.text).lineLimit(1).frame(width: 78)
                             }
                         }
                         .buttonStyle(PressStyle()).rowDepth(0.7)
@@ -224,7 +238,7 @@ struct Billboard: View {
     private func card(_ movie: Movie) -> some View {
         DepthCard(link: movie.poster) {
             VStack(spacing: 12) {
-                Text(movie.name).font(.title.bold()).lineLimit(2).multilineTextAlignment(.center).shadow(radius: 8)
+                Text(movie.name).font(.ta(.title, .bold)).lineLimit(2).multilineTextAlignment(.center).shadow(radius: 8)
                 HStack(spacing: 8) {
                     if movie.rating > 0 {
                         Image(systemName: "star.fill").foregroundStyle(TA.star)
@@ -232,7 +246,7 @@ struct Billboard: View {
                     }
                     if let category = app.movies.snapshot.categories.first(where: { $0.id == movie.categoryID }) { Text(category.name).lineLimit(1) }
                 }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(TA.text.opacity(0.85))
+                .font(.ta(.subheadline, .semibold)).foregroundStyle(TA.text.opacity(0.85))
                 GlassGroup {
                     HStack(spacing: 12) {
                         Button { player.play(movie.playItem(), app: app) } label: { PrimaryLabel(title: L("تشغيل", "Play"), icon: "play.fill") }
@@ -241,7 +255,9 @@ struct Billboard: View {
                 }
                 .buttonStyle(.plain)
             }
-            .foregroundStyle(TA.text).padding(20)
+            .foregroundStyle(TA.text).padding(16)
+            .glass(RoundedRectangle(cornerRadius: 26, style: .continuous), tint: TA.ground.opacity(0.35), clear: true)
+            .padding(10)
         }
     }
 }
@@ -311,9 +327,9 @@ private struct PeekCard: View {
         VStack(alignment: .leading, spacing: 8) {
             RemoteImage(link: link, maxPixel: 1100).frame(width: 300, height: 380).clipped()
             VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.title3.bold())
-                if rating > 0 { Label { Text(rating, format: .number.precision(.fractionLength(1))) } icon: { Image(systemName: "star.fill").foregroundStyle(TA.star) }.font(.subheadline) }
-                if let text { Text(text).font(.subheadline).foregroundStyle(TA.muted).lineLimit(4) }
+                Text(title).font(.ta(.title3, .bold))
+                if rating > 0 { Label { Text(rating, format: .number.precision(.fractionLength(1))) } icon: { Image(systemName: "star.fill").foregroundStyle(TA.star) }.font(.ta(.subheadline)) }
+                if let text { Text(text).font(.ta(.subheadline)).foregroundStyle(TA.muted).lineLimit(4) }
             }
             .padding([.horizontal, .bottom], 16)
         }
@@ -329,7 +345,7 @@ struct FavoriteButton: View {
     var body: some View {
         let on = app.isFavorite(kind, id)
         Button { withAnimation(.bouncy) { app.toggleFavorite(kind, id) } } label: {
-            let icon = Image(systemName: on ? "heart.fill" : "heart").font(.title3).foregroundStyle(on ? TA.accent : TA.text)
+            let icon = Image(systemName: on ? "heart.fill" : "heart").font(.ta(.title3)).foregroundStyle(on ? TA.accent : TA.text)
                 .contentTransition(.symbolEffect(.replace)).frame(width: 46, height: 46).contentShape(Circle())
             if plain { icon } else { icon.glass(Circle(), interactive: true) }
         }

@@ -11,6 +11,8 @@ enum TA {
     static var second: Color { theme.second }
     static let text = Color(red: 244 / 255, green: 244 / 255, blue: 246 / 255)
     static let muted = Color(red: 156 / 255, green: 156 / 255, blue: 157 / 255)
+    /// Rows on a glass sheet: a light veil, because glass on top of glass turns muddy.
+    static let row = Color.white.opacity(0.07)
     static let line = Color.white.opacity(0.08)
     static let live = Color(red: 1, green: 97 / 255, blue: 97 / 255)
     static let star = Color(red: 1, green: 197 / 255, blue: 51 / 255)
@@ -19,9 +21,9 @@ enum TA {
 /// Real Liquid Glass on iOS 26 and later, and a matching material on earlier versions.
 extension View {
     @ViewBuilder
-    func glass<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
+    func glass<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = false, clear: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
-            glassEffect(Glass.regular.tint(tint).interactive(interactive), in: shape)
+            glassEffect((clear ? Glass.clear : Glass.regular).tint(tint).interactive(interactive), in: shape)
         } else {
             background((tint ?? .clear).opacity(0.75), in: shape)
                 .background(.ultraThinMaterial, in: shape)
@@ -33,6 +35,16 @@ extension View {
         if #available(iOS 26.0, *) { tabBarMinimizeBehavior(.onScrollDown) } else { self }
     }
     func screenBackground() -> some View { background { Backdrop() } }
+    func glassCard(_ radius: CGFloat = 22, tint: Color? = nil, interactive: Bool = false) -> some View {
+        glass(RoundedRectangle(cornerRadius: radius, style: .continuous), tint: tint, interactive: interactive)
+    }
+    /// A sheet shorter than the screen is drawn by the system in Liquid Glass on iOS 26, as long as nothing covers its background.
+    @ViewBuilder
+    func glassSheet() -> some View {
+        let sheet = presentationDetents([.fraction(0.9), .large]).presentationDragIndicator(.visible)
+        if #available(iOS 26.0, *) { sheet } else { sheet.presentationBackground(.ultraThinMaterial) }
+    }
+    func glassForm() -> some View { scrollContentBackground(.hidden) }
 }
 
 /// Lets neighbouring glass shapes blend together on iOS 26.
@@ -60,6 +72,8 @@ struct Backdrop: View {
                 .opacity(0.5)
                 .mask(LinearGradient(colors: [.black, .black.opacity(0.4), .clear], startPoint: .top, endPoint: .bottom))
             RadialGradient(colors: [TA.second.opacity(0.28), .clear], center: .topTrailing, startRadius: 0, endRadius: 420).frame(height: 420)
+            // Light low on the page gives the glass there something to bend.
+            RadialGradient(colors: [TA.indigo.opacity(0.4), .clear], center: .bottomLeading, startRadius: 0, endRadius: 460)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
@@ -84,7 +98,7 @@ struct PrimaryLabel: View {
             if busy { ProgressView().tint(TA.accentInk) } else { Image(systemName: icon) }
             Text(title)
         }
-        .font(.headline)
+        .font(.ta(.headline))
         .foregroundStyle(TA.accentInk)
         .frame(maxWidth: .infinity, minHeight: 52)
         .glass(Capsule(), tint: TA.accent, interactive: true)
@@ -95,11 +109,17 @@ struct PrimaryLabel: View {
 struct SectionTitle: View {
     let title: String
     var body: some View {
-        Text(title).font(.title3.bold()).foregroundStyle(TA.text)
+        Text(title).font(.ta(.title3, .bold)).foregroundStyle(TA.text)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18)
             .accessibilityAddTraits(.isHeader)
     }
+}
+
+struct FormHead: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+    var body: some View { Text(title).font(.ta(.subheadline, .semibold)).foregroundStyle(TA.muted) }
 }
 
 struct Chip: View {
@@ -108,7 +128,7 @@ struct Chip: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.subheadline.weight(.medium)).lineLimit(1)
+            Text(title).font(.ta(.subheadline, .medium)).lineLimit(1)
                 .foregroundStyle(selected ? TA.accentInk : TA.text)
                 .padding(.horizontal, 15).frame(minHeight: 40)
                 .glass(Capsule(), tint: selected ? TA.accent : nil, interactive: true)
@@ -127,10 +147,10 @@ struct EmptyNote: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 38, weight: .light)).foregroundStyle(TA.accent)
-            Text(title).font(.headline).foregroundStyle(TA.text)
-            if !text.isEmpty { Text(text).font(.subheadline).foregroundStyle(TA.muted) }
+            Text(title).font(.ta(.headline)).foregroundStyle(TA.text)
+            if !text.isEmpty { Text(text).font(.ta(.subheadline)).foregroundStyle(TA.muted) }
             if let action {
-                Button(action.title, action: action.run).font(.subheadline.weight(.semibold)).foregroundStyle(TA.text)
+                Button(action.title, action: action.run).font(.ta(.subheadline, .semibold)).foregroundStyle(TA.text)
                     .padding(.horizontal, 20).frame(minHeight: 44).glass(Capsule(), interactive: true).buttonStyle(.plain)
             }
         }

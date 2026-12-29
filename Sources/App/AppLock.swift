@@ -34,7 +34,7 @@ struct LockScreen: View {
     var body: some View {
         VStack(spacing: 26) {
             Image("Mark").resizable().scaledToFit().frame(height: 150).shadow(color: TA.indigo, radius: 40).accessibilityHidden(true)
-            Text(L("التطبيق مقفل", "TA TV is locked")).font(.title2.bold())
+            Text(L("التطبيق مقفل", "TA TV is locked")).font(.ta(.title2, .bold))
             Button { Task { await lock.unlock() } } label: { PrimaryLabel(title: L("فتح", "Unlock"), icon: "lock.open.fill") }.buttonStyle(.plain).frame(maxWidth: 260)
         }
         .foregroundStyle(TA.text).frame(maxWidth: .infinity, maxHeight: .infinity).screenBackground()

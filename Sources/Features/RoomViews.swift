@@ -15,35 +15,40 @@ struct RoomSheet: View {
             Group {
                 if let current = room.code { inside(current) } else {
                     Form {
+                        Group {
                         if let note = room.note { Label(note, systemImage: "info.circle.fill").foregroundStyle(TA.star) }
-                        Section(L("اسمك في الغرفة", "Your name in the room")) {
+                        Section {
                             TextField(L("مثلًا: سارة", "For example: Sara"), text: $room.name).focused($typing)
-                        }
+                        } header: { FormHead(L("اسمك في الغرفة", "Your name in the room")) }
                         Section {
                             Button { typing = false; room.create() } label: { Label(L("أنشئ غرفة", "Create a room"), systemImage: "person.2.fill") }
-                        } footer: { Text(L("أنت تتحكم بالتشغيل، والباقي يتابعون معك.", "You control playback and everyone follows along.")) }
+                        } footer: { Text(L("أنت تتحكم بالتشغيل، والباقي يتابعون معك.", "You control playback and everyone follows along.")).font(.ta(.footnote)) }
                         Section {
                             TextField(text: $code, prompt: Text(verbatim: "ABCD-EFGH-JKLM")) { Text(L("كود الغرفة", "Room code")) }
                                 .textInputAutocapitalization(.characters).autocorrectionDisabled().monospaced()
                                 .environment(\.layoutDirection, .leftToRight)
                             Button { typing = false; room.join(code) } label: { Label(L("انضم", "Join"), systemImage: "arrow.right.circle.fill") }
                                 .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
-                        } header: { Text(L("عندك كود؟", "Have a code?")) } footer: {
+                        } header: { FormHead(L("عندك كود؟", "Have a code?")) } footer: {
                             Text(L("كل شخص يشاهد من اشتراكه هو. الرسائل مشفّرة بكود الغرفة وتمر عبر وسيط عام، وتختفي عند الخروج.",
-                                   "Everyone watches from their own subscription. Messages are encrypted with the room code, travel through a public relay, and disappear when you leave."))
-                        }
-                    }
+                                   "Everyone watches from their own subscription. Messages are encrypted with the room code, travel through a public relay, and disappear when you leave.")).font(.ta(.footnote)) }
+                }
+                .listRowBackground(TA.row)
+            }
                 }
             }
+            .glassForm()
             .navigationTitle(L("مشاهدة مع الأصدقاء", "Watch together")).toolbarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("تم", "Done")) { dismiss() } } }
         }
+        .glassSheet()
         .environment(\.layoutDirection, AppLanguage.current == .arabic ? .rightToLeft : .leftToRight)
     }
 
     private func inside(_ current: String) -> some View {
         VStack(spacing: 0) {
             Form {
+                Group {
                 Section {
                     HStack {
                         Text(RoomCode.pretty(current)).font(.title3.bold().monospaced()).textSelection(.enabled).minimumScaleFactor(0.7).lineLimit(1)
@@ -53,9 +58,9 @@ struct RoomSheet: View {
                         }
                     }
                     RoomStatus()
-                    if room.isHost, player.item == nil { Text(L("اختر فيلمًا أو قناة وتبدأ عند الجميع.", "Pick a movie or channel and it starts for everyone.")).font(.subheadline).foregroundStyle(TA.muted) }
+                    if room.isHost, player.item == nil { Text(L("اختر فيلمًا أو قناة وتبدأ عند الجميع.", "Pick a movie or channel and it starts for everyone.")).font(.ta(.subheadline)).foregroundStyle(TA.muted) }
                 }
-                Section(L("الموجودون (\(room.members.count))", "In the room (\(room.members.count))")) {
+                Section {
                     ForEach(room.members) { member in
                         HStack {
                             Text(member.name)
@@ -66,12 +71,14 @@ struct RoomSheet: View {
                             }
                         }
                     }
-                }
+                } header: { FormHead(L("الموجودون (\(room.members.count))", "In the room (\(room.members.count))")) }
                 Section {
                     Button(room.isHost ? L("إنهاء الغرفة للجميع", "End room for everyone") : L("مغادرة الغرفة", "Leave room"), role: .destructive) { leaving = true }
                 }
+                }
+                .listRowBackground(TA.row)
             }
-            .frame(maxHeight: 420)
+            .glassForm().frame(maxHeight: 420)
             ChatPanel(compact: false)
         }
         .confirmationDialog(room.isHost ? L("إنهاء الغرفة للجميع؟", "End the room for everyone?") : L("مغادرة الغرفة؟", "Leave the room?"), isPresented: $leaving, titleVisibility: .visible) {
@@ -84,11 +91,11 @@ struct RoomStatus: View {
     @Environment(WatchRoom.self) private var room
     var body: some View {
         if !room.connected {
-            Label { Text(L("جارٍ الاتصال بالغرفة…", "Connecting to the room…")) } icon: { ProgressView() }.font(.subheadline).foregroundStyle(TA.muted)
+            Label { Text(L("جارٍ الاتصال بالغرفة…", "Connecting to the room…")) } icon: { ProgressView() }.font(.ta(.subheadline)).foregroundStyle(TA.muted)
         } else if let note = room.note {
-            Label(note, systemImage: "info.circle").font(.subheadline).foregroundStyle(TA.star)
+            Label(note, systemImage: "info.circle").font(.ta(.subheadline)).foregroundStyle(TA.star)
         } else if !room.joined {
-            Label { Text(L("نبحث عن صاحب الغرفة…", "Looking for the host…")) } icon: { ProgressView() }.font(.subheadline).foregroundStyle(TA.muted)
+            Label { Text(L("نبحث عن صاحب الغرفة…", "Looking for the host…")) } icon: { ProgressView() }.font(.ta(.subheadline)).foregroundStyle(TA.muted)
         }
     }
 }
@@ -103,9 +110,9 @@ struct ChatPanel: View {
         VStack(spacing: 8) {
             if compact {
                 HStack {
-                    Label("\(room.members.count)", systemImage: "person.2.fill").font(.subheadline.weight(.semibold))
+                    Label("\(room.members.count)", systemImage: "person.2.fill").font(.ta(.subheadline, .semibold))
                     Spacer()
-                    Button { room.chatOpen = false } label: { Image(systemName: "xmark").font(.subheadline.weight(.semibold)).frame(width: 44, height: 36).contentShape(Rectangle()) }
+                    Button { room.chatOpen = false } label: { Image(systemName: "xmark").font(.ta(.subheadline, .semibold)).frame(width: 44, height: 36).contentShape(Rectangle()) }
                         .buttonStyle(.plain).accessibilityLabel(L("إخفاء الشات", "Hide chat"))
                 }
                 .padding(.leading, 14)
@@ -113,7 +120,7 @@ struct ChatPanel: View {
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
-                    if room.lines.isEmpty { Text(L("اكتب أول رسالة 👋", "Say hello 👋")).font(.subheadline).foregroundStyle(TA.muted).frame(maxWidth: .infinity).padding(.top, 24) }
+                    if room.lines.isEmpty { Text(L("اكتب أول رسالة 👋", "Say hello 👋")).font(.ta(.subheadline)).foregroundStyle(TA.muted).frame(maxWidth: .infinity).padding(.top, 24) }
                     ForEach(room.lines) { row($0) }
                 }
                 .padding(.horizontal, 14)
@@ -122,7 +129,7 @@ struct ChatPanel: View {
             .scrollDismissesKeyboard(.interactively)
             HStack(spacing: 0) {
                 ForEach(WatchRoom.emojis, id: \.self) { emoji in
-                    Button { room.react(emoji) } label: { Text(emoji).font(.title2).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(PressStyle())
+                    Button { room.react(emoji) } label: { Text(emoji).font(.ta(.title2)).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(PressStyle())
                 }
             }
             .padding(.horizontal, 8)
@@ -130,7 +137,7 @@ struct ChatPanel: View {
                 TextField(L("رسالة…", "Message…"), text: $draft).submitLabel(.send).onSubmit(send)
                     .padding(.horizontal, 16).frame(minHeight: 46).glass(Capsule(), interactive: true)
                 Button(action: send) {
-                    Image(systemName: "arrow.up").font(.headline).foregroundStyle(TA.accentInk).frame(width: 46, height: 46).glass(Circle(), tint: TA.accent, interactive: true).contentShape(Circle())
+                    Image(systemName: "arrow.up").font(.ta(.headline)).foregroundStyle(TA.accentInk).frame(width: 46, height: 46).glass(Circle(), tint: TA.accent, interactive: true).contentShape(Circle())
                 }
                 .buttonStyle(.plain).disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityLabel(L("إرسال", "Send"))
             }
@@ -144,15 +151,15 @@ struct ChatPanel: View {
 
     @ViewBuilder private func row(_ line: WatchRoom.Line) -> some View {
         if line.notice {
-            Text(line.text).font(.caption).foregroundStyle(TA.muted).frame(maxWidth: .infinity)
+            Text(line.text).font(.ta(.caption)).foregroundStyle(TA.muted).frame(maxWidth: .infinity)
         } else {
             let mine = line.from == room.me
             VStack(alignment: .leading, spacing: 2) {
-                if !mine { Text(line.name).font(.caption.bold()).foregroundStyle(TA.accent) }
-                Text(line.text).font(.subheadline).foregroundStyle(mine ? TA.accentInk : TA.text)
+                if !mine { Text(line.name).font(.ta(.caption, .bold)).foregroundStyle(TA.accent) }
+                Text(line.text).font(.ta(.subheadline)).foregroundStyle(mine ? TA.accentInk : TA.text)
             }
             .padding(.horizontal, 13).padding(.vertical, 8)
-            .background(mine ? TA.accent : Color.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .glassCard(18, tint: mine ? TA.accent : nil)
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
             .accessibilityElement(children: .combine)
         }

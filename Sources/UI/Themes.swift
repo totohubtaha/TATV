@@ -21,6 +21,7 @@ struct Theme: Identifiable, Equatable {
     }
 
     static let all = [
+        Theme("dark", "داكن", "Dark", 0x00B9F9, 0x0B2A4A, 0x2B3452, 0x1A2438, 0x050506),
         Theme("crystal", "كريستال TA", "TA Crystal", 0x00B9F9, 0x0B2A4A, 0x4A4EA8, 0x8C6BC8, 0x07080A),
         Theme("cinema", "سينما", "Cinema", 0xE5383B, 0xFFFFFF, 0x7A1420, 0x2B0A0E, 0x080707),
         Theme("violet", "بنفسج الليل", "Night Violet", 0xB388FF, 0x24104A, 0x5A2FB0, 0xC2409A, 0x09070E),
@@ -169,6 +170,7 @@ extension UIImage {
 }
 
 struct ThemePicker: View {
+    @Environment(AppModel.self) private var app
     private var store: ThemeStore { .shared }
     var body: some View {
         @Bindable var store = store
@@ -176,12 +178,12 @@ struct ThemePicker: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 18) {
                 ForEach(Theme.all) { theme in
                     let on = theme == store.current
-                    Button { withAnimation(.smooth(duration: 0.4)) { store.current = theme } } label: {
+                    Button { withAnimation(.smooth(duration: 0.4)) { app.setTheme(theme) } } label: {
                         VStack(spacing: 9) {
                             ThemePreview(theme: theme).frame(height: 190)
                                 .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(on ? theme.accent : TA.line, lineWidth: on ? 3 : 1))
-                                .overlay(alignment: .topTrailing) { if on { Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(theme.ink, theme.accent).padding(10) } }
-                            Text(theme.name).font(.subheadline.weight(on ? .bold : .medium)).foregroundStyle(TA.text)
+                                .overlay(alignment: .topTrailing) { if on { Image(systemName: "checkmark.circle.fill").font(.ta(.title2)).foregroundStyle(theme.ink, theme.accent).padding(10) } }
+                            Text(theme.name).font(.ta(.subheadline, on ? .bold : .medium)).foregroundStyle(TA.text)
                         }
                     }
                     .buttonStyle(PressStyle()).gridDepth().accessibilityAddTraits(on ? .isSelected : [])
@@ -191,10 +193,10 @@ struct ThemePicker: View {
             Toggle(isOn: $store.depth) {
                 VStack(alignment: .leading) {
                     Text(L("تأثيرات 3D", "3D effects"))
-                    Text(L("البطاقات تميل مع حركة الجهاز والتمرير.", "Cards tilt with the device and as you scroll.")).font(.caption).foregroundStyle(TA.muted)
+                    Text(L("البطاقات تميل مع حركة الجهاز والتمرير.", "Cards tilt with the device and as you scroll.")).font(.ta(.caption)).foregroundStyle(TA.muted)
                 }
             }
-            .padding(16).background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 22, style: .continuous)).padding(.horizontal, 16).padding(.bottom, 30)
+            .padding(16).glassCard().padding(.horizontal, 16).padding(.bottom, 30)
         }
         .foregroundStyle(TA.text).screenBackground()
         .navigationTitle(L("المظهر", "Appearance")).toolbarTitleDisplayMode(.inline)

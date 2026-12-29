@@ -47,7 +47,7 @@ struct RemoteImage: View {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: fit ? .fit : .fill).transition(.opacity)
             } else {
                 LinearGradient(colors: [TA.indigo.opacity(0.35), TA.raised], startPoint: .topLeading, endPoint: .bottomTrailing)
-                Image(systemName: placeholder).font(.title2).foregroundStyle(.white.opacity(0.25))
+                Image(systemName: placeholder).font(.ta(.title2)).foregroundStyle(.white.opacity(0.25))
             }
         }
         .task(id: link) {
@@ -81,13 +81,13 @@ struct PosterCard: View {
                             Image(systemName: "star.fill").foregroundStyle(TA.star)
                             Text(rating, format: .number.precision(.fractionLength(1)))
                         }
-                        .font(.caption2.bold()).foregroundStyle(.white)
+                        .font(.ta(.caption2, .bold)).foregroundStyle(.white)
                         .padding(.horizontal, 7).padding(.vertical, 4)
                         .background(.black.opacity(0.6), in: Capsule())
                         .padding(7)
                     }
                 }
-            if showsTitle { Text(title).font(.footnote.weight(.medium)).foregroundStyle(TA.text).lineLimit(1) }
+            if showsTitle { Text(title).font(.ta(.footnote, .medium)).foregroundStyle(TA.text).lineLimit(1) }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)

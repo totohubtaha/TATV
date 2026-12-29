@@ -100,6 +100,12 @@ final class AppModel {
     private(set) var current: Account?
     private(set) var info: AccountInfo?
     private(set) var user = UserData()
+    private(set) var profiles: [Profile]
+    private(set) var profile: Profile
+    /// True while "Who's watching?" is on screen.
+    var choosing: Bool
+    /// Runs before the account or profile changes, so playback progress is saved where it belongs.
+    @ObservationIgnored var beforeSwitch: (() -> Void)?
     private(set) var live = Catalog<Channel>(categories: "get_live_categories", items: "get_live_streams")
     private(set) var movies = Catalog<Movie>(categories: "get_vod_categories", items: "get_vod_streams")
     private(set) var shows = Catalog<Show>(categories: "get_series_categories", items: "get_series")
@@ -109,7 +115,21 @@ final class AppModel {
     var client: XtreamClient? { current.map(XtreamClient.init) }
 
     init() {
-        accounts = AccountStore.load()
+        let known = AccountStore.load()
+        var people = ProfileStore.load()
+        if people.isEmpty {
+            // First run with profiles: everything saved so far goes to the first one.
+            let first = Profile(name: L("أنا", "Me"))
+            people = [first]
+            for account in known { try? FileManager.default.moveItem(at: ProfileStore.oldUserFile(account.id), to: ProfileStore.userFile(account.id, first.id)) }
+            ProfileStore.save(people)
+        }
+        accounts = known
+        profiles = people
+        let used = UserDefaults.standard.string(forKey: "profile")
+        profile = people.first { $0.id.uuidString == used } ?? people[0]
+        choosing = people.count > 1 || people[0].locked
+        applyTheme()
         let last = UserDefaults.standard.string(forKey: "account")
         if let account = accounts.first(where: { $0.id.uuidString == last }) ?? accounts.first { activate(account) }
     }
@@ -119,10 +139,66 @@ final class AppModel {
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
-    private static func userFile(_ id: UUID) -> URL {
-        let dir = URL.applicationSupportDirectory
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appending(path: "user-\(id.uuidString).json")
+    private func loadUser(_ account: UUID, _ profile: UUID) -> UserData {
+        (try? Data(contentsOf: ProfileStore.userFile(account, profile))).flatMap { try? JSONDecoder().decode(UserData.self, from: $0) } ?? UserData()
+    }
+
+    // MARK: Profiles
+
+    private func applyTheme() { if let theme = Theme.all.first(where: { $0.id == profile.theme }) { ThemeStore.shared.current = theme } }
+    func setTheme(_ theme: Theme) {
+        ThemeStore.shared.current = theme
+        profile.theme = theme.id
+        store(profile)
+    }
+    /// Opens a profile, asking for Face ID first when it is locked.
+    func select(_ target: Profile) async {
+        guard choosing || target.id != profile.id else { return }
+        if target.locked, AppLock.available, !(await AppLock.confirm(L("افتح بروفايل \(target.name)", "Open \(target.name)'s profile"))) { return }
+        use(target)
+        choosing = false
+    }
+    func mayEdit(_ target: Profile) async -> Bool {
+        guard target.locked, AppLock.available else { return true }
+        return await AppLock.confirm(L("تعديل بروفايل \(target.name)", "Edit \(target.name)'s profile"))
+    }
+    private func use(_ target: Profile) {
+        beforeSwitch?()
+        profile = target
+        UserDefaults.standard.set(target.id.uuidString, forKey: "profile")
+        applyTheme()
+        guard let current else { return }
+        user = loadUser(current.id, target.id)
+        applyHidden()
+    }
+    /// Adds a new profile or saves changes to an existing one.
+    func store(_ changed: Profile) {
+        if let i = profiles.firstIndex(where: { $0.id == changed.id }) {
+            profiles[i] = changed
+            if profile.id == changed.id { profile = changed; applyTheme() }
+        } else {
+            // A new profile must not be a way around sections that were hidden from children.
+            for account in accounts {
+                var fresh = UserData()
+                for other in profiles {
+                    let data = loadUser(account.id, other.id)
+                    fresh.hiddenChannels.formUnion(data.hiddenChannels)
+                    fresh.hiddenMovies.formUnion(data.hiddenMovies)
+                    fresh.hiddenShows.formUnion(data.hiddenShows)
+                }
+                write(fresh, account.id, changed.id)
+            }
+            profiles.append(changed)
+        }
+        ProfileStore.save(profiles)
+    }
+    func delete(_ target: Profile) {
+        guard profiles.count > 1 else { return }
+        profiles.removeAll { $0.id == target.id }
+        ProfileStore.save(profiles)
+        if profile.id == target.id { use(profiles[0]); choosing = true }
+        for account in accounts { try? FileManager.default.removeItem(at: ProfileStore.userFile(account.id, target.id)) }
+        ProfileStore.deletePhoto(target.photo)
     }
 
     // MARK: Accounts
@@ -146,12 +222,13 @@ final class AppModel {
     }
 
     func activate(_ account: Account, info known: AccountInfo? = nil) {
+        beforeSwitch?()
         loading?.cancel()
         current = account
         info = known
         guideCache = [:]
         UserDefaults.standard.set(account.id.uuidString, forKey: "account")
-        user = (try? Data(contentsOf: Self.userFile(account.id))).flatMap { try? JSONDecoder().decode(UserData.self, from: $0) } ?? UserData()
+        user = loadUser(account.id, profile.id)
         live = Catalog(categories: "get_live_categories", items: "get_live_streams", hidden: user.hiddenChannels)
         movies = Catalog(categories: "get_vod_categories", items: "get_vod_streams", hidden: user.hiddenMovies)
         shows = Catalog(categories: "get_series_categories", items: "get_series", hidden: user.hiddenShows)
@@ -170,11 +247,13 @@ final class AppModel {
     }
 
     func remove(_ account: Account) {
+        if current?.id == account.id { beforeSwitch?() }
         accounts.removeAll { $0.id == account.id }
         AccountStore.save(accounts)
         DownloadStore.shared.removeAll(account: account.id)
-        try? FileManager.default.removeItem(at: Self.userFile(account.id))
         try? FileManager.default.removeItem(at: Self.cacheFolder(account.id))
+        // After switching away, so nothing writes these files again.
+        defer { for p in profiles { try? FileManager.default.removeItem(at: ProfileStore.userFile(account.id, p.id)) } }
         guard current?.id == account.id else { return }
         if let next = accounts.first { activate(next) } else {
             loading?.cancel()
@@ -202,10 +281,13 @@ final class AppModel {
     func isHidden(_ kind: FavoriteKind, _ category: String) -> Bool { user[keyPath: hiddenPath(kind)].contains(category) }
     func setHidden(_ kind: FavoriteKind, _ category: String, _ hide: Bool) {
         if hide { user[keyPath: hiddenPath(kind)].insert(category) } else { user[keyPath: hiddenPath(kind)].remove(category) }
+        applyHidden()
+        saveUser()
+    }
+    private func applyHidden() {
         live.hidden = user.hiddenChannels
         movies.hidden = user.hiddenMovies
         shows.hidden = user.hiddenShows
-        saveUser()
     }
     /// True for something saved earlier whose section is now hidden.
     func isConcealed(_ item: PlayItem) -> Bool {
@@ -227,9 +309,10 @@ final class AppModel {
     func forget(_ entry: HistoryEntry) { user.history.removeAll { $0.id == entry.id }; saveUser() }
     func clearHistory() { user.history = []; saveUser() }
     private func saveUser() {
-        guard let current else { return }
-        let data = try? JSONEncoder().encode(user), url = Self.userFile(current.id)
-        try? data?.write(to: url, options: .atomic)
+        if let current { write(user, current.id, profile.id) }
+    }
+    private func write(_ data: UserData, _ account: UUID, _ profile: UUID) {
+        try? JSONEncoder().encode(data).write(to: ProfileStore.userFile(account, profile), options: .atomic)
     }
 
     /// Movies and the latest episode of each show that were started but not finished.
