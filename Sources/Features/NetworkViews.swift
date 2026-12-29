@@ -27,13 +27,14 @@ struct NetworkShelf: View {
     }
 
     private func card(_ network: Network, _ channels: [Channel]) -> some View {
-        VStack(spacing: 7) {
-            NetworkLogo(network: network, links: Network.logos(channels)).frame(height: 50)
+        VStack(spacing: 8) {
+            NetworkLogo(network: network, links: Network.logos(channels)).frame(height: 58)
+            Text(network.title).font(.ta(.subheadline, .bold)).lineLimit(1).minimumScaleFactor(0.8)
             Text(L("\(channels.count) قناة", "\(channels.count) channels")).font(.ta(.caption)).foregroundStyle(TA.muted).lineLimit(1)
         }
-        .foregroundStyle(TA.text).padding(.vertical, 12).padding(.horizontal, 8).frame(maxWidth: .infinity)
+        .foregroundStyle(TA.text).padding(.vertical, 14).padding(.horizontal, 8).frame(maxWidth: .infinity)
         .glassCard(26, interactive: true).contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .accessibilityElement(children: .combine).accessibilityLabel(network.title)
+        .accessibilityElement(children: .combine)
     }
 }
 

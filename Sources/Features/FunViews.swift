@@ -4,26 +4,24 @@ enum FunRoute: Hashable { case night, recap, mine, multi }
 
 struct FunShelf: View {
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            GlassGroup(spacing: 8) {
-                HStack(spacing: 10) {
-                    card(.night, "moon.stars.fill", L("سهرة الليلة", "Tonight"))
-                    card(.multi, "rectangle.split.2x2.fill", L("4 قنوات معًا", "Four channels"))
-                    card(.mine, "infinity.circle.fill", L("قنواتي", "My channels"))
-                    card(.recap, "trophy.fill", L("ملخصي", "My recap"))
-                }
-                .padding(.horizontal, 18).padding(.vertical, 4)
+        GlassGroup(spacing: 10) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 11), GridItem(.flexible())], spacing: 11) {
+                card(.night, "moon.stars.fill", L("سهرة الليلة", "Tonight"))
+                card(.multi, "rectangle.split.2x2.fill", L("4 قنوات معًا", "Four channels"))
+                card(.mine, "infinity.circle.fill", L("قنواتي", "My channels"))
+                card(.recap, "trophy.fill", L("ملخصي", "My recap"))
             }
         }
+        .padding(.horizontal, 16)
     }
     private func card(_ route: FunRoute, _ icon: String, _ title: String) -> some View {
         NavigationLink(value: route) {
-            HStack(spacing: 9) {
-                Image(systemName: icon).font(.body).foregroundStyle(TA.accent)
-                Text(title).font(.ta(.subheadline, .semibold)).lineLimit(1)
+            HStack(spacing: 11) {
+                Image(systemName: icon).font(.title3).foregroundStyle(TA.accent)
+                Text(title).font(.ta(.subheadline, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(TA.text).padding(.horizontal, 18).frame(minHeight: 50).glass(Capsule(), interactive: true)
-            .contentShape(Capsule())
+            .foregroundStyle(TA.text).frame(maxWidth: .infinity, minHeight: 62).glassCard(24, interactive: true)
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .buttonStyle(PressStyle())
     }

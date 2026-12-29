@@ -46,7 +46,6 @@ case $PART in
 screens)
 shot login 6
 shot home 16 $S -startTab home
-shot home-rows 16 $S -startTab home -testScroll 1
 shot home-cinema 14 $S -startTab home -theme cinema
 shot settings 10 $S -testOpen settings
 shot editor 10 $S -testOpen editor
