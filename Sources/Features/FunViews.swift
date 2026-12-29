@@ -1,12 +1,13 @@
 import SwiftUI
 
-enum FunRoute: Hashable { case night, recap, mine }
+enum FunRoute: Hashable { case night, recap, mine, multi }
 
 struct FunShelf: View {
     var body: some View {
         GlassGroup(spacing: 10) {
-            HStack(spacing: 11) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 11), GridItem(.flexible())], spacing: 11) {
                 card(.night, "moon.stars.fill", L("سهرة الليلة", "Tonight"))
+                card(.multi, "rectangle.split.2x2.fill", L("4 قنوات معًا", "Four channels"))
                 card(.mine, "infinity.circle.fill", L("قنواتي", "My channels"))
                 card(.recap, "trophy.fill", L("ملخصي", "My recap"))
             }
@@ -15,11 +16,11 @@ struct FunShelf: View {
     }
     private func card(_ route: FunRoute, _ icon: String, _ title: String) -> some View {
         NavigationLink(value: route) {
-            VStack(spacing: 9) {
-                Image(systemName: icon).font(.title2).foregroundStyle(TA.accent)
+            HStack(spacing: 11) {
+                Image(systemName: icon).font(.title3).foregroundStyle(TA.accent)
                 Text(title).font(.ta(.subheadline, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(TA.text).frame(maxWidth: .infinity, minHeight: 88).glassCard(24, interactive: true)
+            .foregroundStyle(TA.text).frame(maxWidth: .infinity, minHeight: 62).glassCard(24, interactive: true)
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .buttonStyle(PressStyle())

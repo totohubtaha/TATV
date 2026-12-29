@@ -208,6 +208,7 @@ struct GuideView: View {
                     if let entries {
                         if entries.isEmpty { EmptyNote(icon: "calendar", title: L("لا يوجد دليل برامج لهذه القناة", "This channel has no programme guide")).padding(.top, 80) }
                         if reminders.denied { Label(L("الإشعارات مقفلة. فعّلها لتطبيق TA TV من إعدادات الآيفون.", "Notifications are off. Turn them on for TA TV in iPhone Settings."), systemImage: "bell.slash").font(.ta(.subheadline)).foregroundStyle(TA.star).padding(8) }
+                        if ProgramFollow.shared.problem { Label(L("الأنشطة المباشرة مقفلة. فعّلها لتطبيق TA TV من إعدادات الآيفون.", "Live Activities are off. Turn them on for TA TV in iPhone Settings."), systemImage: "pin.slash").font(.ta(.footnote)).foregroundStyle(TA.star) }
                         ForEach(entries) { row($0).id($0.id) }
                     } else { ProgressView().padding(.top, 120) }
                 }
@@ -223,6 +224,13 @@ struct GuideView: View {
         .screenBackground()
         .navigationTitle(channel.name).toolbarTitleDisplayMode(.inline)
         .toolbar {
+            if let now = entries?.first(where: { $0.start <= .now && $0.end > .now }) {
+                let on = ProgramFollow.shared.following == ProgramFollow.id(now, channel)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { Task { await ProgramFollow.shared.toggle(now, channel) } } label: { Image(systemName: on ? "pin.fill" : "pin") }
+                        .accessibilityLabel(on ? L("إيقاف المتابعة على شاشة القفل", "Stop following on the Lock Screen") : L("تابع البرنامج على شاشة القفل", "Follow on the Lock Screen"))
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { player.play(channel.playItem, app: app) } label: { Image(systemName: "play.fill") }.accessibilityLabel(L("تشغيل القناة", "Play channel"))
             }

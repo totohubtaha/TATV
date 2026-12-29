@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct TATVApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var app = AppModel()
     @State private var player = PlayerSession()
     @State private var room = WatchRoom()
@@ -38,6 +39,7 @@ struct RootView: View {
     @Environment(WatchRoom.self) private var room
     @Environment(\.scenePhase) private var phase
     private var reminders: Reminders { .shared }
+    private var router: Router { .shared }
 
     var body: some View {
         // The content stays in place while locked, so Picture in Picture keeps running. A separate window covers open sheets.
@@ -46,11 +48,17 @@ struct RootView: View {
             .overlay { if lock.locked { LockScreen() } }
             .animation(.smooth(duration: 0.25), value: lock.locked)
             .onChange(of: phase, initial: true) {
-                if phase == .background { lock.lock() }
-                if phase == .active { LockWindow.show(lock); Task { await lock.unlock(); await reminders.reload(); openReminder() } }
+                if phase == .background { lock.lock(); WidgetSync.shared.update(app, locked: lock.enabled) }
+                if phase == .active { LockWindow.show(lock); AppDelegate.setShortcuts(); ProgramFollow.shared.refresh(); Task { await lock.unlock(); await reminders.reload(); openReminder() } }
             }
             .onChange(of: lock.locked, initial: true) { LockWindow.show(lock) }
             .onChange(of: reminders.opened) { openReminder() }
+            .onOpenURL { if let link = AppLink($0) { router.pending = link } }
+            .onChange(of: router.pending) { openReminder() }
+            .onChange(of: app.live.state) {
+                openReminder()
+                if app.live.state == .ready { WidgetSync.shared.update(app, locked: lock.enabled) }
+            }
             .onAppear { app.beforeSwitch = { player.close() } }
             .onChange(of: app.choosing) { openReminder() }
             .onChange(of: app.profile.name, initial: true) { old, new in
@@ -59,7 +67,9 @@ struct RootView: View {
     }
 
     private func openReminder() {
-        guard !lock.locked, !app.choosing, !player.followsHost, let item = reminders.opened, app.current != nil else { return }
+        guard !lock.locked, !app.choosing, app.current != nil else { return }
+        router.follow(app, player)
+        guard !player.followsHost, let item = reminders.opened else { return }
         reminders.opened = nil
         player.play(item, app: app)
     }
@@ -87,8 +97,12 @@ enum AppTab: String { case home, live, movies, shows, search }
 
 struct MainTabs: View {
     @State private var tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "startTab") ?? "") ?? .home
+    private var router: Router { .shared }
 
     var body: some View {
+        tabs.onChange(of: router.tab, initial: true) { if let wanted = router.tab { tab = wanted; router.tab = nil } }
+    }
+    @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             // On iOS 26 the system draws the search tab as its own glass button.
             TabView(selection: $tab) {
@@ -122,6 +136,8 @@ enum TestHooks {
         case "night": AnyView(NavigationStack { NightView(demo: true).mediaDestinations() })
         case "recap": AnyView(NavigationStack { RecapView() })
         case "mine": AnyView(NavigationStack { MyChannelsView() })
+        case "widgets": AnyView(NavigationStack { WidgetsPage() })
+        case "multi": AnyView(NavigationStack { MultiView(demo: true) })
         case "bein": AnyView(NavigationStack { NetworkView(network: .bein) })
         case "themes": AnyView(NavigationStack { ThemePicker() })
         case "movie": app.movies.snapshot.items.first.map { m in AnyView(NavigationStack { MovieDetail(movie: m) }) }
@@ -157,6 +173,32 @@ enum TestHooks {
         NSLog("TEST profiles apart=%d back=%d saved=%d", apart ? 1 : 0, back ? 1 : 0, saved ? 1 : 0)
         app.choosing = true
     }
+    /// Links must open the right thing, the widgets' board must be saved and read back, and a programme must reach the Dynamic Island.
+    private static func outside(_ app: AppModel, _ player: PlayerSession) async {
+        for _ in 0..<40 where app.shows.state != .ready { try? await Task.sleep(for: .milliseconds(250)) }
+        for (i, movie) in app.movies.snapshot.items.prefix(6).enumerated() { app.record(movie.playItem(), position: Double(20 + i * 12), duration: 100) }
+        for channel in app.live.snapshot.items.prefix(5) where !app.isFavorite(.channel, channel.id) { app.toggleFavorite(.channel, channel.id) }
+        app.addWatch(900, PlayItem(kind: .movie, streamID: 1, title: "A"))
+        WidgetSync.shared.update(app, locked: false)
+        try? await Task.sleep(for: .seconds(4))
+        let board = BoardStore.load()
+        WidgetSync.shared.update(app, locked: true)
+        try? await Task.sleep(for: .seconds(1))
+        let hidden = BoardStore.load().map { $0.watching.isEmpty && $0.channels.isEmpty } ?? false
+        WidgetSync.shared.update(app, locked: false)
+        NSLog("TEST board watching=%d channels=%d pictures=%d hidden=%d", board?.watching.count ?? 0, board?.channels.count ?? 0, board?.watching.filter { $0.image != nil }.count ?? 0, hidden ? 1 : 0)
+        let channel = app.live.snapshot.items[1]
+        Router.shared.pending = AppLink(AppLink.play(channel.playItem.id).url)
+        try? await Task.sleep(for: .seconds(1))
+        let played = player.item?.streamID == channel.id
+        player.close()
+        Router.shared.pending = AppLink(AppLink.page(.bein).url)
+        try? await Task.sleep(for: .seconds(1))
+        NSLog("TEST links play=%d page=%d", played ? 1 : 0, Router.shared.page == .bein ? 1 : 0)
+        if let entry = EPGEntry(json: ["id": "1", "title": "ديربي العاصمة", "start_timestamp": Date.now.timeIntervalSince1970 - 1500, "stop_timestamp": Date.now.timeIntervalSince1970 + 4200]) {
+            await ProgramFollow.shared.toggle(entry, channel)
+        }
+    }
     /// A personal channel must move on by itself, and watch time must be counted.
     private static func fun(_ app: AppModel, _ player: PlayerSession) async {
         for _ in 0..<40 where app.shows.state != .ready { try? await Task.sleep(for: .milliseconds(250)) }
@@ -180,6 +222,7 @@ enum TestHooks {
         do { try await app.signIn(name: "Demo", address: server, username: "demo", password: "p@ss/1") } catch { print("TEST login failed", error); return }
         for _ in 0..<40 where app.movies.state != .ready || app.live.state != .ready { try? await Task.sleep(for: .milliseconds(250)) }
         NSLog("TEST live=%@ movies=%@ shows=%@", "\(app.live.state)", "\(app.movies.state)", "\(app.shows.state)")
+        if d.bool(forKey: "testOutside") { await outside(app, player); return }
         if d.bool(forKey: "testFun") { await fun(app, player); return }
         if d.bool(forKey: "testProfiles") { await profiles(app); return }
         room.attach(app: app, player: player)
