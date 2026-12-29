@@ -200,7 +200,7 @@ struct StreakFace: View {
             }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 4) {
-                Label(L("\(streak) أيام متتالية", "\(streak)-day streak"), systemImage: "flame.fill").font(.headline).widgetAccentable()
+                Label(streakText(streak), systemImage: "flame.fill").font(.headline).widgetAccentable()
                 week(stats, .primary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -209,7 +209,7 @@ struct StreakFace: View {
                 Image(systemName: "flame.fill").font(.title2).foregroundStyle(.orange).widgetAccentable()
                 Spacer(minLength: 0)
                 Text(verbatim: "\(streak)").font(.system(size: 44, weight: .black, design: .rounded)).minimumScaleFactor(0.6)
-                Text(L("أيام متتالية", "days in a row")).font(.caption).foregroundStyle(.white.opacity(0.7))
+                Text(L("سلسلة الأيام", "day streak")).font(.caption).foregroundStyle(.white.opacity(0.7))
                 week(stats, accent)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

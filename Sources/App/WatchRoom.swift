@@ -289,7 +289,7 @@ final class WatchRoom {
         guard player.item != nil, player.phase != .loading, player.phase != .failed, !player.interrupted else { return }
         if state.loading { return }
         if player.rate != state.rate { player.setRate(state.rate) }
-        if !item.isLive, player.duration > 0, abs(player.position - state.position) > (state.playing ? 2 : 0.8), Date().timeIntervalSince(lastSeek) > 5 {
+        if !item.isLive, player.duration > 0, abs(player.position - state.position) > (state.playing ? 2 : 2.5), Date().timeIntervalSince(lastSeek) > 5 {
             lastSeek = .now
             player.seek(to: state.position + (state.playing ? 0.4 : 0))
         }

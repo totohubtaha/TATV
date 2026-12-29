@@ -23,6 +23,21 @@ shot() { # name, seconds, launch arguments
   sleep "$wait"; limit 30 xcrun simctl io "$UDID" screenshot "shots/$name.png" >/dev/null 2>&1 || say "no screenshot: $name"
   say "done $name"
 }
+# Share of strongly coloured pixels where the video is. The logs can say "playing" while the screen is black.
+picture() { # name, top and bottom of the video as fractions of the screen
+  sips -s format bmp -Z 600 "shots/$1.png" --out "shots/$1.bmp" >/dev/null 2>&1
+  python3 - "shots/$1.bmp" "$2" "$3" <<'PY' && echo "PASS picture in $1" || { echo "FAIL no picture in $1"; bad=1; }
+import struct, sys
+d = open(sys.argv[1], "rb").read(); at = struct.unpack_from("<I", d, 10)[0]; w, h = struct.unpack_from("<ii", d, 18); n = struct.unpack_from("<H", d, 28)[0] // 8
+row = (w * n + 3) // 4 * 4; rows = abs(h); hit = seen = 0
+for y in range(int(rows * float(sys.argv[2])), int(rows * float(sys.argv[3]))):
+    line = at + (rows - 1 - y if h > 0 else y) * row
+    for x in range(w):
+        p = d[line + x * n:line + x * n + 3]; seen += 1; hit += max(p) - min(p) > 110
+print(f"coloured {hit / seen:.3f}"); sys.exit(hit / seen < 0.15)
+PY
+  rm -f "shots/$1.bmp"
+}
 newroom() { python3 -c 'import secrets; print("".join(secrets.choice("23456789ABCDEFGHJKMNPQRSTUVWXYZ") for _ in range(12)))'; }
 bad=0
 S="-testServer http://127.0.0.1:8099"
@@ -53,7 +68,8 @@ shot profiles 16 $S -testProfiles 1
 playback)
 shot play-live 25 $S -testPlay live
 shot play-mp4 25 $S -testPlay mp4
-shot play-mkv 28 $S -testPlay mkv
+shot play-mkv 14 $S -testPlay mkv
+shot jump 16 $S -testPlay jump
 shot download 34 $S -testPlay download
 shot downloads 9 $S -testOpen downloads
 shot play-twin 22 $S -testPlay twin
@@ -97,11 +113,13 @@ grep -qE "TEST board watching=[1-9] channels=[1-9] pictures=[1-9] hidden=1" shot
 grep -q "TEST links play=1 page=1" shots/outside.log && echo "PASS links" || { echo "FAIL links"; bad=1; }
 grep -q "TEST activity started=1" shots/outside.log && echo "PASS live activity" || { echo "FAIL live activity"; bad=1; }
 grep -qE "TEST fun queue=[1-9][0-9]* moved=1 counted=1 finished=[1-9]" shots/fun.log && echo "PASS personal channel and recap" || { echo "FAIL fun"; bad=1; }
+for name in play-live play-mkv jump; do picture $name 0.37 0.63; done
 for kind in live mp4 mkv; do grep -qE "TEST item=.* phase=playing position=([1-9]|0\.[5-9])" "shots/play-$kind.log" && echo "PASS plays $kind" || { echo "FAIL plays $kind"; bad=1; }; done
 grep -q "TEST download saved=1" shots/download.log && grep -qE "TEST offline phase=playing position=[1-9]" shots/download.log && echo "PASS download plays offline" || { echo "FAIL download"; bad=1; }
 ;;
 room)
 cat shots/friend-*.log
+picture room-host 0.1 0.36; picture room-guest 0.1 0.36
 for r in guest host; do grep -q "^PASS" "shots/friend-$r.log" || bad=1; done
 # As a guest the app must have opened the host's movie, played it, and paused with it near 0:15.
 grep -qE "TEST room .*item=ليل الكريستال playing=1" shots/room-guest.log && grep -qE "TEST room .*item=ليل الكريستال playing=0 position=1[4-6]" shots/room-guest.log && echo "PASS follows host" || { echo "FAIL follows host"; bad=1; }

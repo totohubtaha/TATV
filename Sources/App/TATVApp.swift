@@ -254,6 +254,13 @@ enum TestHooks {
         case "twin": if let c = app.live.snapshot.items.first(where: { $0.name == "Crystal One FHD" }) { player.play(c.playItem, app: app) }
         case "mp4", "mkv":
             if let m = app.movies.snapshot.items.first(where: { $0.ext == d.string(forKey: "testPlay") }) { player.play(m.playItem(), app: app) }
+        case "jump":
+            // A jump while paused must leave a picture on screen.
+            if let m = app.movies.snapshot.items.first(where: { $0.ext == "mkv" }) { player.play(m.playItem(), app: app) }
+            for _ in 0..<40 where player.position < 4 { try? await Task.sleep(for: .milliseconds(500)) }
+            player.pause()
+            try? await Task.sleep(for: .seconds(1))
+            player.seek(to: 14)
         default: return
         }
         for _ in 0..<30 {

@@ -319,7 +319,7 @@ struct RecapView: View {
                 }
                 .padding(.top, 8)
                 VStack(spacing: 14) {
-                    Label(streak > 0 ? L("\(streak) أيام متتالية", "\(streak)-day streak") : L("ابدأ سلسلتك اليوم", "Start a streak today"), systemImage: "flame.fill").font(.ta(.headline)).foregroundStyle(streak > 0 ? TA.star : TA.muted)
+                    Label(streak > 0 ? streakText(streak) : L("ابدأ سلسلتك اليوم", "Start a streak today"), systemImage: "flame.fill").font(.ta(.headline)).foregroundStyle(streak > 0 ? TA.star : TA.muted)
                     HStack {
                         ForEach(stats.week(), id: \.date) { day in
                             VStack(spacing: 6) {
@@ -394,7 +394,7 @@ private struct RecapCard: View {
             Text(profile.name).font(.ta(.title2, .bold))
             Text(stats.total / 3600, format: .number.precision(.fractionLength(stats.total < 36000 ? 1 : 0))).font(.system(size: 92, weight: .black, design: .rounded)).foregroundStyle(TA.accent)
             Text(L("ساعة مشاهدة على TA TV", "hours on TA TV")).font(.ta(.headline))
-            if streak > 1 { Label(L("\(streak) أيام متتالية", "\(streak)-day streak"), systemImage: "flame.fill").font(.ta(.headline)).foregroundStyle(TA.star) }
+            if streak > 1 { Label(streakText(streak), systemImage: "flame.fill").font(.ta(.headline)).foregroundStyle(TA.star) }
             VStack(spacing: 8) { ForEach(Array(stats.top(3).enumerated()), id: \.offset) { i, row in Text(verbatim: "\(i + 1). \(row.title)").font(.ta(.subheadline)).lineLimit(1) } }.padding(.top, 6)
             HStack(spacing: 18) { ForEach(Badge.allCases.filter { $0.progress(stats, streak: streak) >= 1 }) { Image(systemName: $0.icon).font(.title2).foregroundStyle(TA.star) } }.padding(.top, 8)
             Spacer(minLength: 0)
