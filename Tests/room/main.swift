@@ -5,7 +5,7 @@ let role = CommandLine.arguments[1], code = CommandLine.arguments[2], seconds = 
 let cipher = RoomCipher(code: code)
 let link = RoomLink(cipher: cipher)
 var ready = false, gotChat = false, gotState = false, said = false
-func send(_ kind: RoomMessage.Kind, _ text: String? = nil, _ state: RoomState? = nil) {
+@MainActor func send(_ kind: RoomMessage.Kind, _ text: String? = nil, _ state: RoomState? = nil) {
     link.send(RoomMessage(from: "friend-\(role)", name: "سارة", kind: kind, text: text, state: state))
 }
 link.onReady = { up in ready = up; print("FRIEND relays ready:", link.online.map { $0.host()! }); if up { send(.hello) } }
