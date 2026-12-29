@@ -1,6 +1,7 @@
 #!/bin/bash
-# Runs the app in a simulator against the mock panel, one launch per screen.
+# Runs the app in a simulator against the mock panel, one launch per screen. Each part runs on its own machine.
 set -u
+PART=${1:?screens, playback or room}
 say() { echo "$(date +%T) $*"; }
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; } # macOS has no timeout command
 mkdir -p shots
@@ -20,7 +21,11 @@ shot() { # name, seconds, launch arguments
   sleep "$wait"; limit 30 xcrun simctl io "$UDID" screenshot "shots/$name.png" >/dev/null 2>&1 || say "no screenshot: $name"
   say "done $name"
 }
+newroom() { python3 -c 'import secrets; print("".join(secrets.choice("23456789ABCDEFGHJKMNPQRSTUVWXYZ") for _ in range(12)))'; }
+bad=0
 S="-testServer http://127.0.0.1:8099"
+case $PART in
+screens)
 shot login 6
 shot home 16 $S -startTab home
 shot home-cinema 14 $S -startTab home -theme cinema
@@ -34,37 +39,50 @@ shot movies 18 $S -startTab movies
 shot shows 14 $S -startTab shows
 shot search 8 $S -startTab search
 shot english 18 $S -startTab home -language en
-shot play-live 25 $S -testPlay live
-shot play-mp4 25 $S -testPlay mp4
-shot play-mkv 28 $S -testPlay mkv
-shot download 34 $S -testPlay download
-shot downloads 9 $S -testOpen downloads
-
-# Watch room, both ways round. The friend is a separate program on the real relays.
-ROOM=$(LC_ALL=C tr -dc '2-9A-HJ-NP-Z' </dev/urandom | head -c 12)
-./friend guest "$ROOM" 45 > shots/friend-guest.log 2>&1 & F=$!
-shot room-host 22 $S -testRoom "$ROOM" -testRole host -testPlay mp4
-wait $F
-ROOM=$(LC_ALL=C tr -dc '2-9A-HJ-NP-Z' </dev/urandom | head -c 12)
-limit 20 xcrun simctl terminate "$UDID" $ID 2>/dev/null
-shot_guest() { shot room-guest 30 $S -testRoom "$ROOM" -testRole guest; }
-./friend host "$ROOM" 55 > shots/friend-host.log 2>&1 & F=$!
-shot_guest; wait $F
 # The typeface isn't in the repository, so its loader is checked with one of the Mac's own fonts.
 python3 Tests/pack_font.py "/System/Library/Fonts/Supplemental/Arial Unicode.ttf" "$PWD/shots/test.dat"
 shot font 10 $S -startTab home -testFont "$PWD/shots/test.dat"; rm -f shots/test.dat
 # Last, because every launch after this asks who is watching.
 shot profiles 16 $S -testProfiles 1
+;;
+playback)
+shot play-live 25 $S -testPlay live
+shot play-mp4 25 $S -testPlay mp4
+shot play-mkv 28 $S -testPlay mkv
+shot download 34 $S -testPlay download
+shot downloads 9 $S -testOpen downloads
+;;
+room)
+shot warm-up 8 $S # The first launch on a cold simulator is slow.
+# Watch room, both ways round. The friend is a separate program on the real relays.
+ROOM=$(newroom)
+./friend guest "$ROOM" 45 > shots/friend-guest.log 2>&1 & F=$!
+shot room-host 22 $S -testRoom "$ROOM" -testRole host -testPlay mp4
+wait $F
+ROOM=$(newroom)
+limit 20 xcrun simctl terminate "$UDID" $ID 2>/dev/null
+shot_guest() { shot room-guest 30 $S -testRoom "$ROOM" -testRole guest; }
+./friend host "$ROOM" 55 > shots/friend-host.log 2>&1 & F=$!
+shot_guest; wait $F
+;;
+esac
 xcrun simctl terminate "$UDID" $ID 2>/dev/null
 cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
 grep -hE "TEST|Fatal|error" shots/*.log | tail -80
-bad=0
+case $PART in
+screens)
+grep -qE "TEST font=Arial" shots/font.log && echo "PASS typeface loads" || { echo "FAIL typeface"; bad=1; }
+grep -q "TEST profiles apart=1 back=1 saved=1" shots/profiles.log && echo "PASS profiles" || { echo "FAIL profiles"; bad=1; }
+;;
+playback)
 for kind in live mp4 mkv; do grep -qE "TEST item=.* phase=playing position=([1-9]|0\.[5-9])" "shots/play-$kind.log" && echo "PASS plays $kind" || { echo "FAIL plays $kind"; bad=1; }; done
+grep -q "TEST download saved=1" shots/download.log && grep -qE "TEST offline phase=playing position=[1-9]" shots/download.log && echo "PASS download plays offline" || { echo "FAIL download"; bad=1; }
+;;
+room)
 cat shots/friend-*.log
 for r in guest host; do grep -q "^PASS" "shots/friend-$r.log" || bad=1; done
 # As a guest the app must have opened the host's movie, played it, and paused with it near 0:15.
 grep -qE "TEST room .*item=ليل الكريستال playing=1" shots/room-guest.log && grep -qE "TEST room .*item=ليل الكريستال playing=0 position=1[4-6]" shots/room-guest.log && echo "PASS follows host" || { echo "FAIL follows host"; bad=1; }
-grep -q "TEST download saved=1" shots/download.log && grep -qE "TEST offline phase=playing position=[1-9]" shots/download.log && echo "PASS download plays offline" || { echo "FAIL download"; bad=1; }
-grep -qE "TEST font=Arial" shots/font.log && echo "PASS typeface loads" || { echo "FAIL typeface"; bad=1; }
-grep -q "TEST profiles apart=1 back=1 saved=1" shots/profiles.log && echo "PASS profiles" || { echo "FAIL profiles"; bad=1; }
+;;
+esac
 exit $bad

@@ -19,6 +19,9 @@ final class DownloadStore: NSObject {
     static let shared = DownloadStore()
     private(set) var entries: [DownloadEntry] = []
     @ObservationIgnored private var session: URLSession!
+    /// Used when the system's background service refuses a transfer or never starts it, as on some re-signed installs.
+    @ObservationIgnored private var direct: URLSession!
+    @ObservationIgnored private var movedToDirect = Set<String>()
     @ObservationIgnored private var lastUpdate: [String: Date] = [:]
 
     nonisolated static var folder: URL {
@@ -40,11 +43,17 @@ final class DownloadStore: NSObject {
         config.httpAdditionalHeaders = ["User-Agent": XtreamClient.userAgent]
         config.sessionSendsLaunchEvents = true
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
+        let plain = URLSessionConfiguration.default
+        plain.httpMaximumConnectionsPerHost = 1
+        plain.httpAdditionalHeaders = config.httpAdditionalHeaders
+        plain.urlCache = nil
+        direct = URLSession(configuration: plain, delegate: self, delegateQueue: .main)
+        let known = Set(entries.map(\.id))
         session.getAllTasks { tasks in
             let alive = Set(tasks.compactMap(\.taskDescription))
             Task { @MainActor in
                 // Transfers the system dropped, for example after the app was force-quit.
-                for i in self.entries.indices where self.entries[i].state != .done && !alive.contains(self.entries[i].id) { self.entries[i].state = .failed }
+                for i in self.entries.indices where self.entries[i].state != .done && known.contains(self.entries[i].id) && !alive.contains(self.entries[i].id) && !self.movedToDirect.contains(self.entries[i].id) { self.entries[i].state = .failed }
             }
         }
     }
@@ -66,14 +75,32 @@ final class DownloadStore: NSObject {
             entries.removeAll { $0.id == old.id }
         }
         entries.insert(entry, at: 0)
+        movedToDirect.remove(entry.id)
         let task = session.downloadTask(with: source.url)
         task.taskDescription = entry.id
         task.resume()
         save()
+        Task { await watch(entry, source.url) }
+    }
+
+    /// If nothing at all is moving after a few seconds, the background service isn't doing its job.
+    private func watch(_ entry: DownloadEntry, _ url: URL) async {
+        for _ in 0..<720 {
+            try? await Task.sleep(for: .seconds(8))
+            guard let now = entries.first(where: { $0.id == entry.id }), now.file == entry.file, now.state == .waiting, !movedToDirect.contains(entry.id) else { return }
+            if !entries.contains(where: { $0.state == .running }) { moveToDirect(entry.id, url); return }
+        }
+    }
+    private func moveToDirect(_ id: String, _ url: URL) {
+        guard entries.contains(where: { $0.id == id }), movedToDirect.insert(id).inserted else { return }
+        session.getAllTasks { tasks in tasks.filter { $0.taskDescription == id }.forEach { $0.cancel() } }
+        let task = direct.downloadTask(with: url)
+        task.taskDescription = id
+        task.resume()
     }
 
     func remove(_ entry: DownloadEntry) {
-        session.getAllTasks { tasks in tasks.filter { $0.taskDescription == entry.id }.forEach { $0.cancel() } }
+        for s in [session!, direct!] { s.getAllTasks { tasks in tasks.filter { $0.taskDescription == entry.id }.forEach { $0.cancel() } } }
         try? FileManager.default.removeItem(at: Self.folder.appending(path: entry.file))
         entries.removeAll { $0.id == entry.id }
         save()
@@ -114,7 +141,15 @@ extension DownloadStore: URLSessionDownloadDelegate {
     }
     nonisolated func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         MainActor.assumeIsolated {
-            if error != nil { update(task.taskDescription) { if $0.state != .done { $0.state = .failed } }; save() }
+            guard let error, let id = task.taskDescription else { return }
+            #if DEBUG
+            NSLog("TEST download error=%@ direct=%d", "\(error)", s === direct ? 1 : 0)
+            #endif
+            // The background copy of a transfer that has moved was cancelled on purpose.
+            if s !== direct, movedToDirect.contains(id) { return }
+            if s !== direct, task.countOfBytesReceived == 0, (error as? URLError)?.code != .cancelled, let url = task.originalRequest?.url { moveToDirect(id, url); return }
+            update(id) { if $0.state != .done { $0.state = .failed } }
+            save()
         }
     }
 }

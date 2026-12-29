@@ -178,7 +178,7 @@ enum TestHooks {
             DownloadStore.shared.start(m.playItem(), client: client)
             for _ in 0..<20 where DownloadStore.shared.localFile(for: m.playItem(), account: client.account.id) == nil { try? await Task.sleep(for: .seconds(1)) }
             let file = DownloadStore.shared.localFile(for: m.playItem(), account: client.account.id)
-            NSLog("TEST download saved=%d", file == nil ? 0 : 1)
+            NSLog("TEST download saved=%d state=%@", file == nil ? 0 : 1, app.downloads.first?.state.rawValue ?? "none")
             if file != nil { player.play(m.playItem(), app: app) }
             for _ in 0..<8 { try? await Task.sleep(for: .seconds(1)); NSLog("TEST offline phase=%@ position=%.1f", "\(player.phase)", player.position) }
             player.close()

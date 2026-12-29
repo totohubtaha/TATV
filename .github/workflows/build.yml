@@ -21,7 +21,6 @@ jobs:
           python3 Tests/mock/server.py 8099 > mock.log 2>&1 &
           sleep 2
           xcrun swiftc -O -swift-version 5 Sources/Core/*.swift Tests/main.swift -o coretest && ./coretest
-          xcrun swiftc -swift-version 5 Sources/Core/*.swift Tests/room/main.swift -o friend
       - name: Archive without signing
         run: |
           set -o pipefail
@@ -35,30 +34,60 @@ jobs:
           lipo -info Payload/TATV.app/TATV
       - uses: actions/upload-artifact@v4
         with: { name: TATV-ipa, path: out/TATV.ipa, if-no-files-found: error }
+
+  # Three simulators side by side, so nobody waits for one long queue of screens.
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { part: [screens, playback, room] } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          brew list xcodegen >/dev/null 2>&1 || brew install --quiet xcodegen
+          xcodegen generate
       - name: Build
         run: |
           set -o pipefail
           xcodebuild build -project TATV.xcodeproj -scheme TATV -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build-sim ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|BUILD" || { grep -E "error" build.log | head -40; exit 1; }
+      - name: Room friend
+        if: matrix.part == 'room'
+        run: xcrun swiftc -swift-version 5 Sources/Core/*.swift Tests/room/main.swift -o friend
       - name: Run and capture
-        timeout-minutes: 28
-        run: bash Tests/capture.sh
+        timeout-minutes: 25
+        run: |
+          python3 Tests/mock/server.py 8099 > mock.log 2>&1 &
+          sleep 2
+          bash Tests/capture.sh ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: screenshots, path: shots }
+        with: { name: "shots-${{ matrix.part }}", path: shots }
 
   publish:
     needs: app
-    # The IPA is published even when a simulator check fails, and the notes say so.
-    if: "!cancelled()"
     runs-on: ubuntu-latest
     permissions: { contents: write }
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
     steps:
       - uses: actions/download-artifact@v4
-        with: { path: files }
+        with: { name: TATV-ipa, path: files }
       - run: |
-          test -f files/TATV-ipa/TATV.ipa
-          (cd files/screenshots && zip -qr ../../screenshots.zip .)
           gh release delete test-build --yes --cleanup-tag 2>/dev/null || true
-          gh release create test-build files/TATV-ipa/TATV.ipa screenshots.zip --prerelease --title "TA TV — test build $GITHUB_RUN_NUMBER" --notes "Unsigned IPA: sign it with your own certificate. Simulator checks: ${{ needs.app.result }}."
+          gh release create test-build files/TATV.ipa --prerelease --title "TA TV — test build $GITHUB_RUN_NUMBER" --notes "Unsigned IPA: sign it with your own certificate."
+
+  screenshots:
+    needs: [publish, simulator]
+    # Published even when a simulator check fails, and the notes say so.
+    if: "!cancelled() && needs.publish.result == 'success'"
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: shots-*, merge-multiple: true, path: shots }
+      - run: |
+          (cd shots && zip -qr ../screenshots.zip .)
+          gh release upload test-build screenshots.zip --clobber
+          gh release edit test-build --notes "Unsigned IPA: sign it with your own certificate. Simulator checks: ${{ needs.simulator.result }}."
