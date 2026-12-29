@@ -139,7 +139,7 @@ final class VLCEngine: NSObject, PlayerEngine {
             // Times from before the jump would overwrite the saved place, so they are held back.
             if askedAt == nil, player.isSeekable || position > 5 { askedAt = .now; seek(to: startAt) }
             let arrived = askedAt != nil && position > startAt - 15 && (position > 1 || startAt < 5)
-            let late = askedAt.map { Date().timeIntervalSince($0) > 6 } ?? (position > 8)
+            let late = askedAt.map { Date().timeIntervalSince($0) > 15 } ?? (position > 8)
             if !arrived && !late { return }
             startAt = 0
         }

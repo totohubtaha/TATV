@@ -53,6 +53,9 @@ enum Network: String, CaseIterable, Identifiable, Sendable {
         }
         return out.mapValues { list in
             list.sorted { a, b in
+                // Sport comes first on networks that also carry films and news.
+                let sport = (a.tail.hasPrefix("sport") || a.tail.hasPrefix("سبورت"), b.tail.hasPrefix("sport") || b.tail.hasPrefix("سبورت"))
+                if sport.0 != sport.1 { return sport.0 }
                 let order = a.tail.compare(b.tail, options: .numeric)
                 if order != .orderedSame { return order == .orderedAscending }
                 return a.quality == b.quality ? a.channel.number < b.channel.number : a.quality < b.quality
