@@ -8,6 +8,8 @@ struct SettingsView: View {
     @AppStorage("autoPiP") private var autoPiP = true
     @AppStorage("autoNext") private var autoNext = true
     @State private var adding = false
+    @Environment(AppLock.self) private var lock
+    @State private var lockProblem = false
     @State private var removing: Account?
     @State private var refreshing = false
     @State private var clearing = false
@@ -47,6 +49,18 @@ struct SettingsView: View {
                     Toggle(L("استخدم محرك VLC دائمًا", "Always use the VLC engine"), isOn: $preferVLC)
                 } header: { Text(L("المشغل", "Player")) } footer: {
                     Text(L("المحرك يُختار تلقائيًا. فعّل VLC فقط إذا واجهت مشاكل في التشغيل.", "The engine is chosen automatically. Turn on VLC only if you have playback problems."))
+                }
+                Section {
+                    Toggle(L("قفل التطبيق بـ Face ID", "Lock with Face ID"), isOn: Binding(get: { lock.enabled }, set: { on in
+                        Task {
+                            if !AppLock.available { lockProblem = true; if !on { lock.enabled = false }; return }
+                            if await AppLock.confirm(on ? L("لتفعيل القفل", "Turn on the lock") : L("لإيقاف القفل", "Turn off the lock")) { lock.enabled = on }
+                        }
+                    }))
+                    NavigationLink(L("الأقسام المخفية", "Hidden sections")) { HiddenSectionsView() }
+                } header: { Text(L("الخصوصية والأطفال", "Privacy and children")) } footer: {
+                    Text(lockProblem ? L("فعّل رمز دخول للجهاز من إعدادات الآيفون أولًا.", "Set a device passcode in iPhone Settings first.")
+                         : L("الأقسام المخفية تختفي من القوائم والبحث، وتعديلها يحتاج Face ID أو رمز الجهاز.", "Hidden sections disappear from lists and search. Changing them needs Face ID or your passcode."))
                 }
                 Section {
                     Picker(L("اللغة", "Language"), selection: $language) { ForEach(AppLanguage.allCases) { Text($0.label).tag($0.rawValue) } }

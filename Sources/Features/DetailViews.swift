@@ -52,6 +52,7 @@ struct MovieDetail: View {
                             }
                             .buttonStyle(.plain).accessibilityLabel(L("من البداية", "Start over"))
                         }
+                        DownloadButton(item: item)
                         FavoriteButton(kind: .movie, id: movie.id)
                     }
                 }
@@ -154,7 +155,8 @@ struct ShowDetail: View {
     private func row(_ episode: Episode, _ queue: [PlayItem]) -> some View {
         let item = show.playItem(episode)
         let saved = app.history(for: item.id)
-        return Button { player.play(item, queue: queue, app: app) } label: {
+        return HStack(spacing: 0) {
+        Button { player.play(item, queue: queue, app: app) } label: {
             HStack(spacing: 13) {
                 Color.clear.frame(width: 124, height: 70)
                     .overlay { RemoteImage(link: episode.image ?? show.poster) }
@@ -168,9 +170,11 @@ struct ShowDetail: View {
                 Spacer(minLength: 0)
                 if saved?.isFinished == true { Image(systemName: "checkmark.circle.fill").foregroundStyle(TA.accent) }
             }
-            .padding(.horizontal, 18).contentShape(Rectangle())
+            .padding(.leading, 18).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+        DownloadButton(item: item, plain: true).padding(.trailing, 8)
+        }
     }
 }
 
@@ -180,6 +184,7 @@ struct GuideView: View {
     @Environment(AppModel.self) private var app
     @Environment(PlayerSession.self) private var player
     @State private var entries: [EPGEntry]?
+    private var reminders: Reminders { .shared }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -187,6 +192,7 @@ struct GuideView: View {
                 LazyVStack(spacing: 8) {
                     if let entries {
                         if entries.isEmpty { EmptyNote(icon: "calendar", title: L("لا يوجد دليل برامج لهذه القناة", "This channel has no programme guide")).padding(.top, 80) }
+                        if reminders.denied { Label(L("الإشعارات مقفلة. فعّلها لتطبيق TA TV من إعدادات الآيفون.", "Notifications are off. Turn them on for TA TV in iPhone Settings."), systemImage: "bell.slash").font(.subheadline).foregroundStyle(TA.star).padding(8) }
                         ForEach(entries) { row($0).id($0.id) }
                     } else { ProgressView().padding(.top, 120) }
                 }
@@ -211,11 +217,13 @@ struct GuideView: View {
     private func row(_ entry: EPGEntry) -> some View {
         let isNow = entry.start <= .now && entry.end > .now
         let replay = entry.end <= .now && (entry.hasArchive || channel.hasArchive)
+        let ahead = entry.start > .now
+        let reminded = reminders.scheduled.contains(Reminders.id(entry, channel))
         return Button {
             if isNow { player.play(channel.playItem, app: app) } else if replay {
                 player.play(PlayItem(kind: .catchup, streamID: channel.id, title: entry.title, subtitle: channel.name, artwork: channel.logo,
                                      catchupStart: entry.serverStart, catchupMinutes: max(1, Int(entry.end.timeIntervalSince(entry.start) / 60))), app: app)
-            }
+            } else if ahead { Task { await reminders.toggle(entry, channel) } }
         } label: {
             HStack(alignment: .top, spacing: 14) {
                 VStack(spacing: 2) {
@@ -230,12 +238,14 @@ struct GuideView: View {
                 }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 if isNow { Text(L("الآن", "Now")).font(.caption.bold()).foregroundStyle(TA.live) }
+                if ahead { Image(systemName: reminded ? "bell.fill" : "bell").foregroundStyle(reminded ? TA.accent : TA.muted).accessibilityLabel(reminded ? L("إلغاء التذكير", "Cancel reminder") : L("ذكّرني", "Remind me")) }
                 if replay { Image(systemName: "gobackward").foregroundStyle(TA.accent).accessibilityLabel(L("إعادة", "Replay")) }
             }
             .foregroundStyle(TA.text).opacity(entry.end <= .now && !replay ? 0.5 : 1)
             .padding(14)
             .background(Color.white.opacity(isNow ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
-        .buttonStyle(PressStyle()).disabled(!isNow && !replay)
+        .buttonStyle(PressStyle()).disabled(!isNow && !replay && !ahead)
+        .sensoryFeedback(.success, trigger: reminded)
     }
 }

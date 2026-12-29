@@ -5,12 +5,16 @@ enum LoadState: Equatable { case idle, loading, ready, failed(String) }
 
 @MainActor @Observable
 final class Catalog<T: CatalogItem> {
+    /// What the interface shows: everything except hidden sections.
     private(set) var snapshot = CatalogSnapshot<T>()
+    private(set) var full = CatalogSnapshot<T>() { didSet { snapshot = full.hiding(hidden) } }
+    var hidden: Set<String> { didSet { if hidden != oldValue { snapshot = full.hiding(hidden) } } }
     private(set) var state: LoadState = .idle
     @ObservationIgnored private let categoryAction: String
     @ObservationIgnored private let itemAction: String
 
-    init(categories: String, items: String) {
+    init(categories: String, items: String, hidden: Set<String> = []) {
+        self.hidden = hidden
         categoryAction = categories
         itemAction = items
     }
@@ -20,18 +24,18 @@ final class Catalog<T: CatalogItem> {
         guard state != .loading else { return }
         let folder = AppModel.cacheFolder(client.account.id)
         let catFile = folder.appending(path: categoryAction), itemFile = folder.appending(path: itemAction)
-        if snapshot.items.isEmpty {
+        if full.items.isEmpty {
             state = .loading
             let saved = await Task.detached(priority: .userInitiated) { () -> CatalogSnapshot<T>? in
                 guard let c = try? Data(contentsOf: catFile), let i = try? Data(contentsOf: itemFile) else { return nil }
                 return CatalogSnapshot<T>(categories: c, items: i)
             }.value
             if Task.isCancelled { state = .idle; return }
-            if let saved, !saved.items.isEmpty { snapshot = saved; state = .ready }
+            if let saved, !saved.items.isEmpty { full = saved; state = .ready }
         }
         let modified = (try? FileManager.default.attributesOfItem(atPath: itemFile.path)[.modificationDate]) as? Date
-        if !force, !snapshot.items.isEmpty, let modified, Date().timeIntervalSince(modified) < 6 * 3600 { return }
-        if snapshot.items.isEmpty { state = .loading }
+        if !force, !full.items.isEmpty, let modified, Date().timeIntervalSince(modified) < 6 * 3600 { return }
+        if full.items.isEmpty { state = .loading }
         do {
             async let categories = client.data(categoryAction)
             async let items = client.data(itemAction)
@@ -46,10 +50,10 @@ final class Catalog<T: CatalogItem> {
             }.value
             if Task.isCancelled { return }
             // An empty answer must not wipe a list that was already working.
-            if !fresh.items.isEmpty || snapshot.items.isEmpty { snapshot = fresh }
+            if !fresh.items.isEmpty || full.items.isEmpty { full = fresh }
             state = .ready
         } catch {
-            state = !snapshot.items.isEmpty ? .ready : error is CancellationError ? .idle : .failed(message(for: error))
+            state = !full.items.isEmpty ? .ready : error is CancellationError ? .idle : .failed(message(for: error))
         }
     }
 }
@@ -70,6 +74,22 @@ struct UserData: Codable {
     var movies: [Int] = []
     var shows: [Int] = []
     var history: [HistoryEntry] = []
+    var hiddenChannels = Set<String>()
+    var hiddenMovies = Set<String>()
+    var hiddenShows = Set<String>()
+
+    init() {}
+    /// Tolerates files written by older versions, so an update never loses favourites.
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        channels = try c.decodeIfPresent([Int].self, forKey: .channels) ?? []
+        movies = try c.decodeIfPresent([Int].self, forKey: .movies) ?? []
+        shows = try c.decodeIfPresent([Int].self, forKey: .shows) ?? []
+        history = try c.decodeIfPresent([HistoryEntry].self, forKey: .history) ?? []
+        hiddenChannels = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenChannels) ?? []
+        hiddenMovies = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenMovies) ?? []
+        hiddenShows = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenShows) ?? []
+    }
 }
 
 enum FavoriteKind { case channel, movie, show }
@@ -132,9 +152,9 @@ final class AppModel {
         guideCache = [:]
         UserDefaults.standard.set(account.id.uuidString, forKey: "account")
         user = (try? Data(contentsOf: Self.userFile(account.id))).flatMap { try? JSONDecoder().decode(UserData.self, from: $0) } ?? UserData()
-        live = Catalog(categories: "get_live_categories", items: "get_live_streams")
-        movies = Catalog(categories: "get_vod_categories", items: "get_vod_streams")
-        shows = Catalog(categories: "get_series_categories", items: "get_series")
+        live = Catalog(categories: "get_live_categories", items: "get_live_streams", hidden: user.hiddenChannels)
+        movies = Catalog(categories: "get_vod_categories", items: "get_vod_streams", hidden: user.hiddenMovies)
+        shows = Catalog(categories: "get_series_categories", items: "get_series", hidden: user.hiddenShows)
         loading = Task { await refresh(force: false) }
     }
 
@@ -152,6 +172,7 @@ final class AppModel {
     func remove(_ account: Account) {
         accounts.removeAll { $0.id == account.id }
         AccountStore.save(accounts)
+        DownloadStore.shared.removeAll(account: account.id)
         try? FileManager.default.removeItem(at: Self.userFile(account.id))
         try? FileManager.default.removeItem(at: Self.cacheFolder(account.id))
         guard current?.id == account.id else { return }
@@ -173,6 +194,29 @@ final class AppModel {
         if let i = user[keyPath: key].firstIndex(of: id) { user[keyPath: key].remove(at: i) } else { user[keyPath: key].insert(id, at: 0) }
         saveUser()
     }
+    // MARK: Hidden sections
+
+    private func hiddenPath(_ kind: FavoriteKind) -> WritableKeyPath<UserData, Set<String>> {
+        switch kind { case .channel: \.hiddenChannels; case .movie: \.hiddenMovies; case .show: \.hiddenShows }
+    }
+    func isHidden(_ kind: FavoriteKind, _ category: String) -> Bool { user[keyPath: hiddenPath(kind)].contains(category) }
+    func setHidden(_ kind: FavoriteKind, _ category: String, _ hide: Bool) {
+        if hide { user[keyPath: hiddenPath(kind)].insert(category) } else { user[keyPath: hiddenPath(kind)].remove(category) }
+        live.hidden = user.hiddenChannels
+        movies.hidden = user.hiddenMovies
+        shows.hidden = user.hiddenShows
+        saveUser()
+    }
+    /// True for something saved earlier whose section is now hidden.
+    func isConcealed(_ item: PlayItem) -> Bool {
+        switch item.kind {
+        case .live, .catchup: live.full.byID[item.streamID].map { user.hiddenChannels.contains($0.categoryID) } ?? false
+        case .movie: movies.full.byID[item.streamID].map { user.hiddenMovies.contains($0.categoryID) } ?? false
+        case .episode: item.showID.flatMap { shows.full.byID[$0] }.map { user.hiddenShows.contains($0.categoryID) } ?? false
+        }
+    }
+    var downloads: [DownloadEntry] { DownloadStore.shared.entries.filter { $0.account == current?.id && !isConcealed($0.item) } }
+
     func history(for id: String) -> HistoryEntry? { user.history.first { $0.id == id } }
     func record(_ item: PlayItem, position: Double, duration: Double) {
         user.history.removeAll { $0.id == item.id }
@@ -194,7 +238,7 @@ final class AppModel {
         return user.history.filter { entry in
             guard entry.item.kind == .movie || entry.item.kind == .episode else { return false }
             if let show = entry.item.showID, !seen.insert(show).inserted { return false }
-            return !entry.isFinished && entry.position > 15
+            return !entry.isFinished && entry.position > 15 && !isConcealed(entry.item)
         }
     }
     var recentChannels: [Channel] {

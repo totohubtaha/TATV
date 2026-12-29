@@ -17,6 +17,20 @@ struct HomeView: View {
                 LazyVStack(spacing: 14) {
                     if !latestMovies.isEmpty { HeroPager(movies: Array(latestMovies.filter { $0.poster != nil }.prefix(6))) }
                     if !app.continueWatching.isEmpty { continueRow }
+                    if !app.downloads.isEmpty {
+                        NavigationLink { DownloadsView() } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundStyle(TA.accent)
+                                Text(L("التنزيلات", "Downloads")).font(.headline)
+                                Spacer()
+                                Text(app.downloads.count, format: .number).foregroundStyle(TA.muted)
+                                Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(TA.muted)
+                            }
+                            .foregroundStyle(TA.text).padding(.horizontal, 18).frame(minHeight: 60)
+                            .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        }
+                        .buttonStyle(PressStyle()).padding(.horizontal, 18).padding(.top, 8)
+                    }
                     channelRow(L("قنواتك المفضلة", "Favourite channels"), app.user.channels.compactMap { app.live.snapshot.byID[$0] })
                     channelRow(L("شاهدتها مؤخرًا", "Recently watched"), app.recentChannels)
                     shelf(L("أحدث الأفلام", "New movies"), latestMovies)

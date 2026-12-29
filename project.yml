@@ -9,7 +9,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.1.0"
+    MARKETING_VERSION: "1.2.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_BITCODE: NO
@@ -39,6 +39,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # Providers' servers are commonly plain http.
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
+        NSFaceIDUsageDescription: "لفتح التطبيق وحماية الأقسام المخفية. To unlock the app and protect hidden sections."
         NSLocalNetworkUsageDescription: "للاتصال بسيرفر أو جهاز عرض على شبكتك. To reach a server or display on your network."
         UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

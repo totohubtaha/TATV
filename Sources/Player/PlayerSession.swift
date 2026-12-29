@@ -76,6 +76,10 @@ final class PlayerSession {
         rate = 1
         cycles = 0
         sources = client.sources(for: item, formats: app.info?.formats ?? [], preferVLC: UserDefaults.standard.bool(forKey: "preferVLC"))
+        if let file = DownloadStore.shared.localFile(for: item, account: client.account.id) {
+            let native = ["mp4", "m4v", "mov"].contains(file.pathExtension.lowercased())
+            sources = (native ? [PlaySource(url: file, engine: .apple)] : []) + [PlaySource(url: file, engine: .vlc)]
+        }
         if item.isLive { app.record(item, position: 0, duration: 0) }
         if !(keepSize && presentation == .mini) { presentation = .full }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)

@@ -5,6 +5,7 @@ struct TATVApp: App {
     @State private var app = AppModel()
     @State private var player = PlayerSession()
     @State private var room = WatchRoom()
+    @State private var lock = AppLock()
     @AppStorage("language") private var language = AppLanguage.current.rawValue
 
     var body: some Scene {
@@ -14,6 +15,7 @@ struct TATVApp: App {
                 .environment(app)
                 .environment(player)
                 .environment(room)
+                .environment(lock)
                 .task { room.attach(app: app, player: player) }
                 .environment(\.locale, AppLanguage.current.locale)
                 .environment(\.layoutDirection, AppLanguage.current == .arabic ? .rightToLeft : .leftToRight)
@@ -29,14 +31,37 @@ struct TATVApp: App {
 struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(PlayerSession.self) private var player
+    @Environment(AppLock.self) private var lock
+    @Environment(\.scenePhase) private var phase
+    private var reminders: Reminders { .shared }
 
     var body: some View {
+        // The content stays in place while locked, so Picture in Picture keeps running. A separate window covers open sheets.
+        content
+            .accessibilityHidden(lock.locked)
+            .overlay { if lock.locked { LockScreen() } }
+            .animation(.smooth(duration: 0.25), value: lock.locked)
+            .onChange(of: phase, initial: true) {
+                if phase == .background { lock.lock() }
+                if phase == .active { LockWindow.show(lock); Task { await lock.unlock(); await reminders.reload(); openReminder() } }
+            }
+            .onChange(of: lock.locked, initial: true) { LockWindow.show(lock) }
+            .onChange(of: reminders.opened) { openReminder() }
+            .onChange(of: app.current?.id) { player.close() }
+    }
+
+    private func openReminder() {
+        guard !lock.locked, !player.followsHost, let item = reminders.opened, app.current != nil else { return }
+        reminders.opened = nil
+        player.play(item, app: app)
+    }
+
+    private var content: some View {
         ZStack {
             if let account = app.current { MainTabs().id(account.id) } else { LoginView() }
             PlayerOverlay()
         }
         .animation(.smooth(duration: 0.35), value: app.current?.id)
-        .onChange(of: app.current?.id) { player.close() }
     }
 }
 
@@ -80,6 +105,16 @@ enum TestHooks {
                     if room.connected, room.members.count > 1, !room.lines.contains(where: { $0.from == room.me }) { room.say("أهلًا! جاهزين؟ 🍿") }
                 }
             }
+        }
+        if d.string(forKey: "testPlay") == "download", let client = app.client, let m = app.movies.snapshot.items.first(where: { $0.ext == "mkv" }) {
+            DownloadStore.shared.start(m.playItem(), client: client)
+            for _ in 0..<20 where DownloadStore.shared.localFile(for: m.playItem(), account: client.account.id) == nil { try? await Task.sleep(for: .seconds(1)) }
+            let file = DownloadStore.shared.localFile(for: m.playItem(), account: client.account.id)
+            NSLog("TEST download saved=%d", file == nil ? 0 : 1)
+            if file != nil { player.play(m.playItem(), app: app) }
+            for _ in 0..<8 { try? await Task.sleep(for: .seconds(1)); NSLog("TEST offline phase=%@ position=%.1f", "\(player.phase)", player.position) }
+            player.close()
+            return
         }
         switch d.string(forKey: "testPlay") {
         case "live": if let c = app.live.snapshot.items.first { player.play(c.playItem, queue: app.live.snapshot.items.map(\.playItem), app: app) }

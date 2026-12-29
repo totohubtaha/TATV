@@ -166,6 +166,15 @@ struct CatalogSnapshot<T: CatalogItem>: Sendable {
             return MediaCategory(id: id, name: name)
         }
     }
+    func hiding(_ hidden: Set<String>) -> CatalogSnapshot<T> {
+        guard !hidden.isEmpty else { return self }
+        var out = CatalogSnapshot<T>()
+        out.categories = categories.filter { !hidden.contains($0.id) }
+        out.items = items.filter { !hidden.contains($0.categoryID) }
+        out.byCategory = byCategory.filter { !hidden.contains($0.key) }
+        out.byID = byID.filter { !hidden.contains($0.value.categoryID) }
+        return out
+    }
     func search(_ text: String, limit: Int = 60) -> [T] {
         let words = foldForSearch(text).split(separator: " ").map(String.init)
         guard !words.isEmpty else { return [] }

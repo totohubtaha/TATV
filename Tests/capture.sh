@@ -31,6 +31,8 @@ shot english 18 $S -startTab home -language en
 shot play-live 25 $S -testPlay live
 shot play-mp4 25 $S -testPlay mp4
 shot play-mkv 28 $S -testPlay mkv
+shot download 34 $S -testPlay download
+
 # Watch room, both ways round. The friend is a separate program on the real relays.
 ROOM=$(LC_ALL=C tr -dc '2-9A-HJ-NP-Z' </dev/urandom | head -c 12)
 ./friend guest "$ROOM" 45 > shots/friend-guest.log 2>&1 & F=$!
@@ -50,4 +52,5 @@ cat shots/friend-*.log
 for r in guest host; do grep -q "^PASS" "shots/friend-$r.log" || bad=1; done
 # As a guest the app must have opened the host's movie, played it, and paused with it near 0:15.
 grep -qE "TEST room .*item=ليل الكريستال playing=1" shots/room-guest.log && grep -qE "TEST room .*item=ليل الكريستال playing=0 position=1[4-6]" shots/room-guest.log && echo "PASS follows host" || { echo "FAIL follows host"; bad=1; }
+grep -q "TEST download saved=1" shots/download.log && grep -qE "TEST offline phase=playing position=[1-9]" shots/download.log && echo "PASS download plays offline" || { echo "FAIL download"; bad=1; }
 exit $bad
