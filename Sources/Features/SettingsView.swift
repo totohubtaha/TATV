@@ -102,7 +102,7 @@ struct SettingsView: View {
             .glassForm()
             .navigationTitle(L("الإعدادات", "Settings")).toolbarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("تم", "Done")) { dismiss() } } }
-            .sheet(isPresented: $adding) { LoginView(adding: true) }
+            .sheet(isPresented: $adding) { LoginView(adding: true).readingDirection() }
             .sheet(item: $editing) { ProfileEditor(profile: $0, isNew: false) }
             .confirmationDialog(L("حذف هذا الحساب؟", "Delete this account?"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { account in
                 Button(L("حذف \(account.name)", "Delete \(account.name)"), role: .destructive) { app.remove(account) }

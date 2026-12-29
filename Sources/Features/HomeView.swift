@@ -208,10 +208,10 @@ struct Billboard: View {
         let shown = movies.first { $0.id == current } ?? movies.first
         VStack(spacing: 14) {
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 14) {
+                LazyHStack(spacing: 8) {
                     ForEach(movies) { movie in
                         NavigationLink(value: movie) { card(movie) }.buttonStyle(.plain)
-                            .containerRelativeFrame(.horizontal) { width, _ in min(width - 18, 460) }
+                            .containerRelativeFrame(.horizontal) { width, _ in min(width, 460) }
                             .rowDepth(1.25)
                     }
                 }
@@ -219,7 +219,7 @@ struct Billboard: View {
             }
             .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $current)
-            .safeAreaPadding(.horizontal, 28)
+            .safeAreaPadding(.horizontal, 38)
             .frame(height: 500)
             .scrollClipDisabled()
             HStack(spacing: 6) {
