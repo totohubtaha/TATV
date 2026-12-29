@@ -37,6 +37,12 @@ enum BoardStore {
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(q as CFDictionary, nil)
     }
+    #if DEBUG
+    static var report: String {
+        var out: CFTypeRef?
+        return "groups=\(files().count) readable=\(files().filter { FileManager.default.isReadableFile(atPath: $0.path) }.count) keychain=\(SecItemCopyMatching(query as CFDictionary, &out))"
+    }
+    #endif
     static func load() -> WidgetBoard? {
         for file in files() {
             if let data = try? Data(contentsOf: file), let board = try? JSONDecoder().decode(WidgetBoard.self, from: data) { return board }

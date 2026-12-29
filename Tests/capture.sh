@@ -20,7 +20,8 @@ shot() { # name, seconds, launch arguments
   limit 60 xcrun simctl launch --stdout="$PWD/shots/$name.log" --stderr="$PWD/shots/$name.log" "$UDID" $ID -language ar "$@" || say "launch problem: $name"
   # Slow machines need longer to open the app, so the clock starts once its lists are ready.
   case "$*" in *testServer*) for _ in $(seq 1 45); do grep -q "TEST live=" "shots/$name.log" 2>/dev/null && break; sleep 1; done;; esac
-  sleep "$wait"; limit 30 xcrun simctl io "$UDID" screenshot "shots/$name.png" >/dev/null 2>&1 || say "no screenshot: $name"
+  sleep "$wait"
+  for _ in 1 2 3; do limit 40 xcrun simctl io "$UDID" screenshot "shots/$name.png" >/dev/null 2>&1 && break; say "no screenshot: $name"; done
   say "done $name"
 }
 # Share of strongly coloured pixels where the video is. The logs can say "playing" while the screen is black.
@@ -101,6 +102,7 @@ cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
 grep -hE "TEST|Fatal|error" shots/*.log | tail -80
 case $PART in
 screens)
+grep -hE "TEST (multi|night)" shots/*.log
 grep -q "TEST multi tiles=3 playing=3 audible=1" shots/multi.log && echo "PASS several channels at once" || { echo "FAIL multi"; bad=1; }
 grep -q "TEST night picks=3" shots/night.log && echo "PASS tonight" || { echo "FAIL tonight"; bad=1; }
 grep -qE "TEST font=Arial" shots/font.log && echo "PASS typeface loads" || { echo "FAIL typeface"; bad=1; }
@@ -108,7 +110,7 @@ grep -q "TEST profiles apart=1 back=1 saved=1" shots/profiles.log && echo "PASS 
 ;;
 playback)
 grep -qE "TEST item=Crystal One HD .* phase=playing" shots/play-twin.log && echo "PASS switches a dead channel" || { echo "FAIL twin"; bad=1; }
-ls "$APP/PlugIns"
+ls "$APP/PlugIns"; grep -h "TEST" shots/outside.log
 grep -qE "TEST board watching=[1-9] channels=[1-9] pictures=[1-9] hidden=1" shots/outside.log && echo "PASS widget board" || { echo "FAIL widget board"; bad=1; }
 grep -q "TEST links play=1 page=1" shots/outside.log && echo "PASS links" || { echo "FAIL links"; bad=1; }
 grep -q "TEST activity started=1" shots/outside.log && echo "PASS live activity" || { echo "FAIL live activity"; bad=1; }

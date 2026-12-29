@@ -133,11 +133,12 @@ struct MainTabs: View {
 enum TestHooks {
     static func page(_ app: AppModel) -> AnyView? {
         switch UserDefaults.standard.string(forKey: "testOpen") {
-        case "night": AnyView(NavigationStack { NightView(demo: true).mediaDestinations() })
+        // These start by themselves, so they wait for the lists.
+        case "night", "multi": app.current == nil || app.movies.state != .ready || app.live.state != .ready ? AnyView(Color.clear.screenBackground())
+            : UserDefaults.standard.string(forKey: "testOpen") == "multi" ? AnyView(NavigationStack { MultiView(demo: true) }) : AnyView(NavigationStack { NightView(demo: true).mediaDestinations() })
         case "recap": AnyView(NavigationStack { RecapView() })
         case "mine": AnyView(NavigationStack { MyChannelsView() })
         case "widgets": AnyView(NavigationStack { WidgetsPage() })
-        case "multi": AnyView(NavigationStack { MultiView(demo: true) })
         case "bein": AnyView(NavigationStack { NetworkView(network: .bein) })
         case "themes": AnyView(NavigationStack { ThemePicker() })
         case "movie": app.movies.snapshot.items.first.map { m in AnyView(NavigationStack { MovieDetail(movie: m) }) }
@@ -182,6 +183,7 @@ enum TestHooks {
         WidgetSync.shared.update(app, locked: false)
         try? await Task.sleep(for: .seconds(4))
         let board = BoardStore.load()
+        NSLog("TEST board store: %@", BoardStore.report)
         WidgetSync.shared.update(app, locked: true)
         try? await Task.sleep(for: .seconds(1))
         let hidden = BoardStore.load().map { $0.watching.isEmpty && $0.channels.isEmpty } ?? false
