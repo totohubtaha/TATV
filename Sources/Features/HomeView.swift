@@ -14,12 +14,11 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { page in
             ScrollView {
                 LazyVStack(spacing: 16) {
                     jump
+                    NetworkShelf()
                     if !latestMovies.isEmpty { Billboard(movies: Array(latestMovies.filter { $0.poster != nil }.prefix(8))) }
-                    MatchBlock().id("match")
                     FunShelf()
                     if !app.continueWatching.isEmpty { continueRow }
                     if !app.downloads.isEmpty {
@@ -48,14 +47,7 @@ struct HomeView: View {
                 }
                 .padding(.bottom, 24)
             }
-            .refreshable { await Task { async let a: Void = app.refresh(); async let b: Void = FootballStore.shared.refresh(force: true); _ = await (a, b) }.value }
-            #if DEBUG
-            .task(id: latestMovies.isEmpty) {
-                guard !latestMovies.isEmpty, UserDefaults.standard.bool(forKey: "testScroll"), (try? await Task.sleep(for: .seconds(9))) != nil else { return }
-                page.scrollTo("match", anchor: .center)
-            }
-            #endif
-            }
+            .refreshable { await Task { await app.refresh() }.value }
             .navigationDestination(item: Binding(get: { Router.shared.page }, set: { Router.shared.page = $0 })) { page in
                 switch page {
                 case .bein: NetworkView(network: .bein)
@@ -386,7 +378,6 @@ extension View {
         navigationDestination(for: Movie.self) { MovieDetail(movie: $0) }
             .navigationDestination(for: Show.self) { ShowDetail(show: $0) }
             .navigationDestination(for: Channel.self) { GuideView(channel: $0) }
-            .navigationDestination(for: SportRoute.self) { _ in MatchesView() }
             .navigationDestination(for: Network.self) { NetworkView(network: $0) }
             .navigationDestination(for: FunRoute.self) { route in
                 switch route { case .night: NightView(); case .recap: RecapView(); case .mine: MyChannelsView(); case .multi: MultiView() }

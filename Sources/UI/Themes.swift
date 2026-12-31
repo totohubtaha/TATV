@@ -21,7 +21,7 @@ struct Theme: Identifiable, Equatable {
     }
 
     static let all = [
-        Theme("dark", "أسود", "Black", 0x00B9F9, 0x0B2A4A, 0x1C2028, 0x14181F, 0x000000),
+        Theme("dark", "داكن", "Dark", 0x00B9F9, 0x0B2A4A, 0x2B3452, 0x1A2438, 0x050506),
         Theme("crystal", "كريستال TA", "TA Crystal", 0x00B9F9, 0x0B2A4A, 0x4A4EA8, 0x8C6BC8, 0x07080A),
         Theme("cinema", "سينما", "Cinema", 0xE5383B, 0xFFFFFF, 0x7A1420, 0x2B0A0E, 0x080707),
         Theme("violet", "بنفسج الليل", "Night Violet", 0xB388FF, 0x24104A, 0x5A2FB0, 0xC2409A, 0x09070E),

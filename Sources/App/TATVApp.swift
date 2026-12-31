@@ -136,8 +136,6 @@ enum TestHooks {
         // These start by themselves, so they wait for the lists.
         case "night", "multi": app.current == nil || app.movies.state != .ready || app.live.state != .ready ? AnyView(Color.clear.screenBackground())
             : UserDefaults.standard.string(forKey: "testOpen") == "multi" ? AnyView(NavigationStack { MultiView(demo: true) }) : AnyView(NavigationStack { NightView(demo: true).mediaDestinations() })
-        case "matches": AnyView(NavigationStack { MatchesView().mediaDestinations() })
-        case "teams": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { TeamPicker() })
         case "recap": AnyView(NavigationStack { RecapView() })
         case "mine": AnyView(NavigationStack { MyChannelsView() })
         case "widgets": AnyView(NavigationStack { WidgetsPage() })
@@ -226,11 +224,6 @@ enum TestHooks {
         do { try await app.signIn(name: "Demo", address: server, username: "demo", password: "p@ss/1") } catch { print("TEST login failed", error); return }
         for _ in 0..<40 where app.movies.state != .ready || app.live.state != .ready { try? await Task.sleep(for: .milliseconds(250)) }
         NSLog("TEST live=%@ movies=%@ shows=%@", "\(app.live.state)", "\(app.movies.state)", "\(app.shows.state)")
-        if d.bool(forKey: "testTeams") {
-            // Follows whoever plays next, so the card always has a real match.
-            await FootballStore.shared.refresh(force: true)
-            if let match = FootballStore.shared.matches.first(where: { $0.state == .before && $0.date > .now && $0.involves(["817", "86", "83", "364"]) }) ?? FootballStore.shared.matches.first(where: { $0.state == .before && $0.date > .now }) { app.toggleTeam(match.home); NSLog("TEST team=%@ match=%@", match.home.name, match.id) }
-        }
         if d.bool(forKey: "testOutside") { await outside(app, player); return }
         if d.bool(forKey: "testFun") { await fun(app, player); return }
         if d.bool(forKey: "testProfiles") { await profiles(app); return }
@@ -266,8 +259,6 @@ enum TestHooks {
         case "resume":
             // Coming back to a film must start at the saved place, by the clock and on screen.
             if let m = app.movies.snapshot.items.first(where: { $0.ext == "mkv" }) { player.play(m.playItem(), app: app, startAt: 12) }
-            // The test film is short, so it stops before it ends.
-            Task { for _ in 0..<160 where player.position < 17 { try? await Task.sleep(for: .milliseconds(250)) }; player.pause() }
         case "jump":
             // A jump while paused must leave a picture on screen.
             if let m = app.movies.snapshot.items.first(where: { $0.ext == "mkv" }) { player.play(m.playItem(), app: app, fromStart: true) }

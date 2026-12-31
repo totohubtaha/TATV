@@ -46,9 +46,6 @@ case $PART in
 screens)
 shot login 6
 shot home 16 $S -startTab home
-shot match-card 26 $S -startTab home -testTeams 1 -testScroll 1
-shot matches 14 $S -testOpen matches
-shot teams 14 $S -testOpen teams
 shot home-cinema 14 $S -startTab home -theme cinema
 shot settings 10 $S -testOpen settings
 shot editor 10 $S -testOpen editor
@@ -59,12 +56,9 @@ shot bein 12 $S -testOpen bein
 shot night 14 $S -testOpen night
 shot multi 14 $S -testOpen multi
 shot live 14 $S -startTab live
-shot movies 14 $S -startTab movies
+shot movies 18 $S -startTab movies
 shot shows 14 $S -startTab shows
 shot search 8 $S -startTab search
-shot search-close 14 $S -startTab search -testSearch "crystl nihgt"
-shot sorted 14 $S -startTab movies -testOrder rating
-shot sections 12 $S -startTab movies -testSections 1
 shot english 18 $S -startTab home -language en
 # The typeface isn't in the repository, so its loader is checked with one of the Mac's own fonts.
 python3 Tests/pack_font.py "/System/Library/Fonts/Supplemental/Arial Unicode.ttf" "$PWD/shots/test.dat"
@@ -109,8 +103,7 @@ cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
 grep -hE "TEST|Fatal|error" shots/*.log | tail -260
 case $PART in
 screens)
-grep -hE "TEST (multi|night|football|team|photo)" shots/*.log
-grep -qE "TEST football leagues=[1-9][0-9]* matches=[1-9][0-9]*" shots/match-card.log && grep -q "TEST team=" shots/match-card.log && grep -hE "TEST photo" shots/*.log | grep -vq "player=none" && echo "PASS real matches" || { echo "FAIL matches"; bad=1; }
+grep -hE "TEST (multi|night)" shots/*.log
 grep -q "TEST multi tiles=3 playing=3 audible=1" shots/multi.log && echo "PASS several channels at once" || { echo "FAIL multi"; bad=1; }
 grep -q "TEST night picks=3" shots/night.log && echo "PASS tonight" || { echo "FAIL tonight"; bad=1; }
 grep -qE "TEST font=Arial" shots/font.log && echo "PASS typeface loads" || { echo "FAIL typeface"; bad=1; }

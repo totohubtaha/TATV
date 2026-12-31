@@ -80,8 +80,6 @@ struct UserData: Codable {
     var stats = WatchStats()
     var mine: [MyChannel] = []
     var intros: [Int: IntroMark] = [:]
-    var teams: [Team] = []
-    var leagues: [String] = []
 
     init() {}
     /// Tolerates files written by older versions, so an update never loses favourites.
@@ -97,8 +95,6 @@ struct UserData: Codable {
         stats = try c.decodeIfPresent(WatchStats.self, forKey: .stats) ?? WatchStats()
         mine = try c.decodeIfPresent([MyChannel].self, forKey: .mine) ?? []
         intros = try c.decodeIfPresent([Int: IntroMark].self, forKey: .intros) ?? [:]
-        teams = try c.decodeIfPresent([Team].self, forKey: .teams) ?? []
-        leagues = try c.decodeIfPresent([String].self, forKey: .leagues) ?? []
     }
 }
 
@@ -338,14 +334,6 @@ final class AppModel {
         saveUser()
     }
     func removeMine(_ channel: MyChannel) { user.mine.removeAll { $0.id == channel.id }; saveUser() }
-    func toggleTeam(_ team: Team) {
-        if let i = user.teams.firstIndex(where: { $0.id == team.id }) { user.teams.remove(at: i) } else { user.teams.append(team) }
-        saveUser()
-    }
-    func toggleLeague(_ id: String) {
-        if let i = user.leagues.firstIndex(of: id) { user.leagues.remove(at: i) } else { user.leagues.append(id) }
-        saveUser()
-    }
     func setIntro(_ show: Int, _ mark: IntroMark?) { user.intros[show] = mark; saveUser() }
 
     /// What a personal channel plays next. Hidden sections stay hidden here too.

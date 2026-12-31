@@ -117,7 +117,6 @@ struct Movie: CatalogItem {
     let added: Double
     let ext: String
     let searchKey: String
-    let year: Int?
 
     init?(json: [String: Any]) {
         id = J.int(json["stream_id"])
@@ -129,7 +128,6 @@ struct Movie: CatalogItem {
         added = J.dbl(json["added"])
         ext = J.opt(json["container_extension"]) ?? "mp4"
         searchKey = foldForSearch(name)
-        year = YearFinder.find(json, name: name)
     }
 }
 
@@ -144,7 +142,6 @@ struct Show: CatalogItem {
     let rating: Double
     let added: Double
     let searchKey: String
-    let year: Int?
 
     init?(json: [String: Any]) {
         id = J.int(json["series_id"])
@@ -158,7 +155,6 @@ struct Show: CatalogItem {
         rating = J.dbl(json["rating"])
         added = J.dbl(json["last_modified"])
         searchKey = foldForSearch(name)
-        year = YearFinder.find(json, name: name)
     }
 }
 
