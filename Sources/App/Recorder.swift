@@ -292,18 +292,20 @@ final class Recorder: NSObject {
     // MARK: Later
 
     func planned(_ entry: EPGEntry, _ channel: Channel) -> Bool { plans.contains { $0.id == Reminders.id(entry, channel) } }
-    func togglePlan(_ entry: EPGEntry, _ channel: Channel) async {
+    func togglePlan(_ entry: EPGEntry, _ channel: Channel, remind: Bool = true) async {
         let id = Reminders.id(entry, channel)
         let reminded = Reminders.shared.scheduled.contains(id)
         if plans.contains(where: { $0.id == id }) {
             plans.removeAll { $0.id == id }
+            save()
             if reminded { await Reminders.shared.toggle(entry, channel) }
         } else if let account = app?.current?.id {
             plans.append(PlannedRecording(id: id, channel: channel.playItem, account: account, title: entry.title, start: entry.start, end: entry.end))
             plans.sort { $0.start < $1.start }
-            if !reminded { await Reminders.shared.toggle(entry, channel) }
+            // Saved first, because the next line may wait for the viewer to answer the notifications question.
+            save()
+            if !reminded, remind { await Reminders.shared.toggle(entry, channel) }
         }
-        save()
     }
     func cancel(_ plan: PlannedRecording) {
         plans.removeAll { $0.id == plan.id }

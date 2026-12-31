@@ -16,7 +16,8 @@ xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --ba
 limit 120 xcrun simctl install "$UDID" "$APP"; say installed
 shot() { # name, seconds, launch arguments
   local name=$1 wait=$2; shift 2
-  limit 20 xcrun simctl terminate "$UDID" $ID 2>/dev/null
+  # If the old copy is still open, a launch only brings it back and the new arguments are ignored.
+  for _ in 1 2 3; do limit 60 xcrun simctl terminate "$UDID" $ID 2>/dev/null; pgrep -f "TATV.app/TATV" >/dev/null || break; sleep 3; done
   limit 150 xcrun simctl launch --stdout="$PWD/shots/$name.log" --stderr="$PWD/shots/$name.log" "$UDID" $ID -language ar "$@" || say "launch problem: $name"
   # Slow machines need longer to open the app, so the clock starts once its lists are ready.
   case "$*" in *testServer*) for _ in $(seq 1 45); do grep -q "TEST live=" "shots/$name.log" 2>/dev/null && break; sleep 1; done;; esac

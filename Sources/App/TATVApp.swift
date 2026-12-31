@@ -178,7 +178,7 @@ enum TestHooks {
                 recorder.stop()
                 await nap(3)
             }
-            if let c = app.live.snapshot.items.first, let next = (try? await app.client?.fullEPG(c.id))?.first(where: { $0.start > .now }) { await recorder.togglePlan(next, c) }
+            if let c = app.live.snapshot.items.first, let next = (try? await app.client?.fullEPG(c.id))?.first(where: { $0.start > .now }) { await recorder.togglePlan(next, c, remind: false) }
             NSLog("TEST library entries=%d pictures=%d plans=%d", app.recordings.count, app.recordings.filter { FileManager.default.fileExists(atPath: $0.picture.path) }.count, recorder.plans.count)
             return
         }
@@ -209,7 +209,7 @@ enum TestHooks {
         let d = UserDefaults.standard
         guard let server = d.string(forKey: "testServer") else { return }
         do { try await app.signIn(name: "Demo", address: server, username: "demo", password: "p@ss/1") } catch { print("TEST login failed", error); return }
-        for _ in 0..<40 where app.movies.state != .ready || app.live.state != .ready { try? await Task.sleep(for: .milliseconds(250)) }
+        for _ in 0..<80 where app.movies.state != .ready || app.live.state != .ready || app.shows.state != .ready { try? await Task.sleep(for: .milliseconds(250)) }
         NSLog("TEST live=%@ movies=%@ shows=%@", "\(app.live.state)", "\(app.movies.state)", "\(app.shows.state)")
         if d.bool(forKey: "testProfiles") { await profiles(app); return }
         room.attach(app: app, player: player)

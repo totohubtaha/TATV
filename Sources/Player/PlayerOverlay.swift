@@ -127,7 +127,7 @@ struct PlayerControls: View {
                 gestures(geo.size)
                 if visible || player.phase == .failed {
                     LinearGradient(colors: [.black.opacity(0.55), .clear, .clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
-                    GlassGroup(spacing: 20) {
+                    GlassGroup(spacing: 8) {
                         VStack(spacing: 0) {
                             top
                             if recorder.isRecording(player.item) { recordingBar.padding(.top, 12) }
@@ -167,14 +167,6 @@ struct PlayerControls: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading).shadow(radius: 6)
             HStack(spacing: 0) {
-                if player.item?.isLive == true {
-                    let on = recorder.isRecording(player.item)
-                    Button { recordSheet = true } label: {
-                        Image(systemName: "record.circle").font(.ta(.title3, .semibold)).foregroundStyle(on ? TA.live : .white).symbolEffect(.pulse, isActive: on)
-                            .frame(width: 44, height: 46).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).accessibilityLabel(on ? L("التسجيل شغال", "Recording") : L("تسجيل", "Record"))
-                }
                 bare(room.active ? "bubble.left.and.bubble.right.fill" : "person.2", room.active ? L("الشات", "Chat") : L("مشاهدة مع الأصدقاء", "Watch together")) {
                     if room.active { room.chatOpen.toggle() } else { roomSheet = true }
                 }
@@ -297,6 +289,12 @@ struct PlayerControls: View {
                 }
                 .padding(.horizontal, 16).frame(height: 46).glass(Capsule())
                 Spacer()
+                let on = recorder.isRecording(player.item)
+                Button { recordSheet = true } label: {
+                    Image(systemName: "record.circle").font(.ta(.title3, .semibold)).foregroundStyle(on ? TA.live : .white).symbolEffect(.pulse, isActive: on)
+                        .frame(width: 46, height: 46).glass(Circle(), interactive: true).contentShape(Circle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(on ? L("التسجيل شغال", "Recording") : L("تسجيل", "Record"))
                 if player.queue.count > 1, !player.followsHost { round("list.bullet", L("القنوات", "Channels")) { channels = true } }
             } else {
                 HStack(spacing: 12) {

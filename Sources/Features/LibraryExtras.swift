@@ -50,9 +50,6 @@ struct DownloadsList: View {
     var body: some View {
         let entries = app.downloads
         List {
-            if entries.isEmpty {
-                EmptyNote(icon: "arrow.down.circle", title: L("لا توجد تنزيلات", "No downloads"), text: L("اضغط زر التحميل في صفحة أي فيلم أو حلقة.", "Tap the download button on any movie or episode.")).listRowBackground(Color.clear)
-            }
             ForEach(entries) { entry in
                 HStack(spacing: 13) {
                     Color.clear.frame(width: 54, height: 78).overlay { RemoteImage(link: entry.item.artwork, maxPixel: 200) }.clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -80,6 +77,11 @@ struct DownloadsList: View {
             }
         }
         .listStyle(.plain).scrollContentBackground(.hidden)
+        .overlay {
+            if entries.isEmpty {
+                EmptyNote(icon: "arrow.down.circle", title: L("لا توجد تنزيلات", "No downloads"), text: L("اضغط زر التحميل في صفحة أي فيلم أو حلقة.", "Tap the download button on any movie or episode."))
+            }
+        }
     }
 }
 
