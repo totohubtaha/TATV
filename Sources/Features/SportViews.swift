@@ -346,6 +346,33 @@ private struct FootballUpdates: ViewModifier {
     }
 }
 
+extension Match {
+    /// The favourite's match, or the day's biggest for someone who follows nobody.
+    @MainActor static func home(_ app: AppModel) -> Match? {
+        let all = FootballStore.shared.matches
+        return all.featured(teams: Set(app.user.teams.map(\.id)), leagues: Set(app.user.leagues)) ?? all.highlight()
+    }
+}
+
+/// The large match on top and every other match below it.
+struct MatchesView: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        let match = Match.home(app)
+        ScrollView {
+            VStack(spacing: 22) {
+                if let match { Showcase(features: [.match(match)], turning: false) }
+                MatchesPage()
+            }
+            .padding(.bottom, 24)
+        }
+        .ignoresSafeArea(edges: match == nil ? [] : .top)
+        .refreshable { await Task { await FootballStore.shared.refresh(force: true) }.value }
+        .screenBackground()
+        .navigationTitle(match == nil ? L("مباريات", "Matches") : "").toolbarTitleDisplayMode(.inline)
+    }
+}
+
 /// Every match from yesterday to ten days ahead.
 struct MatchesPage: View {
     @Environment(AppModel.self) private var app

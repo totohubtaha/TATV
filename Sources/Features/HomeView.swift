@@ -1,39 +1,25 @@
 import SwiftUI
 
-/// What the bar at the top of the home screen shows. Tapping the chosen one again returns to everything.
-enum HomeSection: String, CaseIterable, Identifiable {
-    case movies, shows, matches
-    var id: String { rawValue }
-    var title: String {
-        switch self { case .movies: L("أفلام", "Movies"); case .shows: L("مسلسلات", "Series"); case .matches: L("مباريات", "Matches") }
-    }
-}
-
 struct HomeView: View {
     @Binding var tab: AppTab
     @Environment(AppModel.self) private var app
     @Environment(PlayerSession.self) private var player
-    @State private var section = HomeSection(rawValue: UserDefaults.standard.string(forKey: "startSection") ?? "")
+    @Environment(WatchRoom.self) private var room
+    @State private var settings = false
+    @State private var roomSheet = false
+    @State private var teams = false
+    @State private var editing: Profile?
+    /// The height of the status bar and the buttons, which the opening picture runs under.
+    @State private var inset: CGFloat = 0
     @State private var path = NavigationPath()
     @State private var latestMovies: [Movie] = []
     @State private var topMovies: [Movie] = []
     @State private var latestShows: [Show] = []
 
     private var features: [Feature] {
-        switch section {
-        case nil:
-            // Films and series lead; the match is the second page.
-            let films = Feature.pick(latestMovies, latestShows)
-            return match.map { Array(films.prefix(1)) + [.match($0)] + Array(films.dropFirst()) } ?? films
-        case .movies: return Feature.pick(latestMovies, [])
-        case .shows: return Feature.pick([], latestShows)
-        case .matches: return match.map { [.match($0)] } ?? []
-        }
-    }
-    /// The favourite's match, or the day's biggest for someone who follows nobody.
-    private var match: Match? {
-        let all = FootballStore.shared.matches
-        return all.featured(teams: Set(app.user.teams.map(\.id)), leagues: Set(app.user.leagues)) ?? all.highlight()
+        // Films and series lead; the match is the second page.
+        let films = Feature.pick(latestMovies, latestShows)
+        return Match.home(app).map { Array(films.prefix(1)) + [.match($0)] + Array(films.dropFirst()) } ?? films
     }
 
     var body: some View {
@@ -42,22 +28,16 @@ struct HomeView: View {
                 ScrollView {
                     LazyVStack(spacing: 24) {
                         let features = features
-                        if features.isEmpty { Color.clear.frame(height: 118).id("top") } else {
-                            Showcase(features: features, turning: tab == .home && path.isEmpty).id("top")
+                        if features.isEmpty { jump.padding(.top, inset) } else {
+                            Showcase(features: features, turning: tab == .home && path.isEmpty).overlay(alignment: .top) { jump.padding(.top, inset) }
                         }
-                        switch section {
-                        case nil: everything
-                        case .movies: films
-                        case .shows: series
-                        case .matches: MatchesPage()
-                        }
+                        everything
                         status
                     }
                     .padding(.bottom, 24)
                 }
                 .ignoresSafeArea(edges: .top)
                 .refreshable { await Task { async let a: Void = app.refresh(); async let b: Void = FootballStore.shared.refresh(force: true); _ = await (a, b) }.value }
-                .onChange(of: section) { page.scrollTo("top", anchor: .top) }
                 #if DEBUG
                 .task(id: latestMovies.isEmpty) {
                     guard !latestMovies.isEmpty, UserDefaults.standard.bool(forKey: "testScroll"), (try? await Task.sleep(for: .seconds(9))) != nil else { return }
@@ -65,9 +45,10 @@ struct HomeView: View {
                 }
                 #endif
             }
-            .overlay(alignment: .top) { bar }
-            .background(Color.black.ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
+            .background { GeometryReader { geo in Color.clear.onChange(of: geo.safeAreaInsets.top, initial: true) { inset = geo.safeAreaInsets.top } } }
+            .screenBackground()
+            .toolbar { bar }
+            .toolbarTitleDisplayMode(.inline)
             .navigationDestination(item: Binding(get: { Router.shared.page }, set: { Router.shared.page = $0 })) { page in
                 switch page {
                 case .bein: NetworkView(network: .bein)
@@ -81,6 +62,10 @@ struct HomeView: View {
             }
             .mediaDestinations()
         }
+        .sheet(isPresented: $settings) { SettingsView() }
+        .sheet(item: $editing) { ProfileEditor(profile: $0, isNew: false) }
+        .sheet(isPresented: $roomSheet) { RoomSheet() }
+        .sheet(isPresented: $teams) { TeamPicker() }
         .task(id: app.movies.snapshot.items.count) {
             let items = app.movies.snapshot.items
             (latestMovies, topMovies) = await Task.detached {
@@ -93,24 +78,51 @@ struct HomeView: View {
         }
     }
 
-    /// Films and series first, matches beside them, on clear glass over the picture.
-    private var bar: some View {
-        GlassGroup(spacing: 6) {
-            HStack(spacing: 9) {
-                ForEach(HomeSection.allCases) { item in
-                    let on = section == item
-                    Button { withAnimation(.smooth(duration: 0.3)) { section = on ? nil : item } } label: {
-                        Text(item.title).font(.ta(.callout, .semibold)).foregroundStyle(on ? .black : .white).padding(.horizontal, 17).frame(height: 40)
-                            .glass(Capsule(), tint: on ? .white : nil, interactive: true, clear: !on)
-                            .overlay(Capsule().strokeBorder(.white.opacity(on ? 0 : 0.45), lineWidth: 1).allowsHitTesting(false)).contentShape(Capsule())
+    @ToolbarContentBuilder private var bar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            HStack(spacing: 8) {
+                Image("Mark").renderingMode(.original).resizable().scaledToFit().frame(width: 21, height: 32).accessibilityHidden(true)
+                Text(verbatim: "TA TV").font(.ta(.headline, .bold)).fixedSize()
+            }
+            .padding(.horizontal, 6)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { roomSheet = true } label: { Image(systemName: "person.2.fill") }
+                .tint(room.active ? TA.accent : TA.text)
+                .accessibilityLabel(L("مشاهدة مع الأصدقاء", "Watch together"))
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                if app.profiles.count > 1 {
+                    Section {
+                        ForEach(app.profiles) { p in
+                            Button { Task { await app.select(p) } } label: { Label(p.name, systemImage: p.id == app.profile.id ? "checkmark" : p.locked ? "lock" : "person") }
+                        }
                     }
-                    .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
+                Section {
+                    Button(L("فرقي ودورياتي", "My teams and leagues"), systemImage: "soccerball") { teams = true }
+                    Button(L("قائمتي", "My list"), systemImage: "heart") { path.append(LibraryRoute.favorites) }
+                    Button(L("التنزيلات", "Downloads"), systemImage: "arrow.down.circle") { path.append(LibraryRoute.downloads) }
+                }
+                Button(L("تعديل بروفايلي", "Edit my profile"), systemImage: "pencil") { editing = app.profile }
+                Button(app.profiles.count > 1 ? L("كل البروفايلات", "All profiles") : L("إضافة بروفايل", "Add a profile"), systemImage: "person.2.crop.square.stack") { player.close(); app.choosing = true }
+                Button(L("الإعدادات", "Settings"), systemImage: "gearshape") { settings = true }
+            } label: { ProfileAvatar(profile: app.profile, size: 32) }
+                .accessibilityLabel(L("بروفايل \(app.profile.name) والإعدادات", "\(app.profile.name)'s profile and settings"))
+        }
+    }
+    private var jump: some View {
+        GlassGroup(spacing: 8) {
+            HStack(spacing: 9) {
+                Chip(title: L("أفلام", "Movies"), selected: false) { tab = .movies }
+                Chip(title: L("مسلسلات", "Series"), selected: false) { tab = .shows }
+                Chip(title: L("مباشر", "Live"), selected: false) { tab = .live }
+                Chip(title: L("مباريات", "Matches"), selected: false) { path.append(LibraryRoute.matches) }
+                Spacer(minLength: 0)
             }
         }
-        .padding(.top, 6).padding(.bottom, 14).frame(maxWidth: .infinity)
-        .background { LinearGradient(colors: [.black.opacity(0.75), .black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
-        .sensoryFeedback(.selection, trigger: section)
+        .padding(.horizontal, 18).padding(.top, 6)
     }
 
     // MARK: Contents
@@ -119,39 +131,14 @@ struct HomeView: View {
         movieShelf(L("أحدث الأفلام", "New movies"), latestMovies)
         showShelf(L("أحدث المسلسلات", "New series"), latestShows)
         if !app.continueWatching.isEmpty { continueRow(app.continueWatching) }
-        SportShelf { withAnimation(.smooth) { section = .matches } }.id("rows")
+        SportShelf { path.append(LibraryRoute.matches) }.id("rows")
+        FunShelf()
         channelRow(L("قنواتك المفضلة", "Favourite channels"), app.user.channels.compactMap { app.live.snapshot.byID[$0] })
         TopTen(movies: topMovies)
         myList
         channelRow(L("شاهدتها مؤخرًا", "Recently watched"), app.recentChannels)
-    }
-    @ViewBuilder private var films: some View {
-        allButton(L("كل الأفلام", "All movies"), app.movies.snapshot.items.count, .movies).id("rows")
-        continueRow(app.continueWatching.filter { $0.item.kind == .movie })
-        TopTen(movies: topMovies)
-        ForEach(app.movies.snapshot.categories.prefix(20)) { c in movieShelf(c.name, Array((app.movies.snapshot.byCategory[c.id] ?? []).prefix(20)), c.id) }
-    }
-    @ViewBuilder private var series: some View {
-        allButton(L("كل المسلسلات", "All series"), app.shows.snapshot.items.count, .shows).id("rows")
-        continueRow(app.continueWatching.filter { $0.item.kind == .episode })
-        ForEach(app.shows.snapshot.categories.prefix(20)) { c in showShelf(c.name, Array((app.shows.snapshot.byCategory[c.id] ?? []).prefix(20)), c.id) }
-    }
-
-    private func allButton(_ title: String, _ count: Int, _ route: LibraryRoute) -> some View {
-        NavigationLink(value: route) {
-            HStack(spacing: 12) {
-                Image(systemName: "square.grid.2x2.fill").foregroundStyle(TA.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.ta(.headline, .bold))
-                    Text(L("ترتيب وتصفية وبحث بالأقسام", "Sort, filter and browse sections")).font(.ta(.caption)).foregroundStyle(TA.muted)
-                }
-                Spacer()
-                Text(count, format: .number).font(.ta(.subheadline)).foregroundStyle(TA.muted)
-                Image(systemName: "chevron.forward").font(.ta(.footnote, .bold)).foregroundStyle(TA.muted)
-            }
-            .foregroundStyle(TA.text).padding(.horizontal, 18).frame(minHeight: 66).glassCard(24, interactive: true).contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        }
-        .buttonStyle(PressStyle()).padding(.horizontal, 16)
+        ForEach(app.movies.snapshot.categories.prefix(12)) { c in movieShelf(c.name, Array((app.movies.snapshot.byCategory[c.id] ?? []).prefix(20)), c.id) }
+        ForEach(app.shows.snapshot.categories.prefix(8)) { c in showShelf(c.name, Array((app.shows.snapshot.byCategory[c.id] ?? []).prefix(20)), c.id) }
     }
 
     @ViewBuilder private var status: some View {
@@ -327,7 +314,7 @@ extension View {
             .navigationDestination(for: Channel.self) { GuideView(channel: $0) }
             .navigationDestination(for: ShelfRoute.self) { ShelfPage(route: $0) }
             .navigationDestination(for: LibraryRoute.self) { route in
-                switch route { case .movies: MoviesView(); case .shows: ShowsView(); case .favorites: FavoritesPage(); case .downloads: DownloadsView() }
+                switch route { case .movies: MoviesView(); case .shows: ShowsView(); case .favorites: FavoritesPage(); case .downloads: DownloadsView(); case .matches: MatchesView() }
             }
             .navigationDestination(for: Network.self) { NetworkView(network: $0) }
             .navigationDestination(for: FunRoute.self) { route in

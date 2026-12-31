@@ -93,7 +93,7 @@ struct RootView: View {
     }
 }
 
-enum AppTab: String { case home, live, account, search }
+enum AppTab: String { case home, live, movies, shows, search }
 
 struct MainTabs: View {
     @State private var tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "startTab") ?? "") ?? .home
@@ -108,7 +108,8 @@ struct MainTabs: View {
             TabView(selection: $tab) {
                 Tab(L("الرئيسية", "Home"), systemImage: "house.fill", value: AppTab.home) { HomeView(tab: $tab) }
                 Tab(L("مباشر", "Live"), systemImage: "tv.fill", value: AppTab.live) { LiveView() }
-                Tab(L("حسابي", "Account"), systemImage: "person.fill", value: AppTab.account) { AccountView() }
+                Tab(L("أفلام", "Movies"), systemImage: "film.fill", value: AppTab.movies) { NavigationStack { MoviesView().mediaDestinations() } }
+                Tab(L("مسلسلات", "Series"), systemImage: "play.rectangle.on.rectangle.fill", value: AppTab.shows) { NavigationStack { ShowsView().mediaDestinations() } }
                 Tab(L("بحث", "Search"), systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
             }
             .minimizingTabBar()
@@ -118,7 +119,8 @@ struct MainTabs: View {
         TabView(selection: $tab) {
             HomeView(tab: $tab).tabItem { Label(L("الرئيسية", "Home"), systemImage: "house.fill") }.tag(AppTab.home)
             LiveView().tabItem { Label(L("مباشر", "Live"), systemImage: "tv.fill") }.tag(AppTab.live)
-            AccountView().tabItem { Label(L("حسابي", "Account"), systemImage: "person.fill") }.tag(AppTab.account)
+            NavigationStack { MoviesView().mediaDestinations() }.tabItem { Label(L("أفلام", "Movies"), systemImage: "film.fill") }.tag(AppTab.movies)
+            NavigationStack { ShowsView().mediaDestinations() }.tabItem { Label(L("مسلسلات", "Series"), systemImage: "play.rectangle.on.rectangle.fill") }.tag(AppTab.shows)
             SearchView().tabItem { Label(L("بحث", "Search"), systemImage: "magnifyingglass") }.tag(AppTab.search)
         }
         .minimizingTabBar()
@@ -134,8 +136,7 @@ enum TestHooks {
         // These start by themselves, so they wait for the lists.
         case "night", "multi": app.current == nil || app.movies.state != .ready || app.live.state != .ready ? AnyView(Color.clear.screenBackground())
             : UserDefaults.standard.string(forKey: "testOpen") == "multi" ? AnyView(NavigationStack { MultiView(demo: true) }) : AnyView(NavigationStack { NightView(demo: true).mediaDestinations() })
-        case "movies": app.movies.state != .ready ? AnyView(Color.clear.screenBackground()) : AnyView(NavigationStack { MoviesView().mediaDestinations() })
-        case "shows": app.shows.state != .ready ? AnyView(Color.clear.screenBackground()) : AnyView(NavigationStack { ShowsView().mediaDestinations() })
+        case "matches": AnyView(NavigationStack { MatchesView().mediaDestinations() })
         case "teams": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { TeamPicker() })
         case "recap": AnyView(NavigationStack { RecapView() })
         case "mine": AnyView(NavigationStack { MyChannelsView() })

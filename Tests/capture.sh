@@ -48,10 +48,8 @@ shot login 6
 shot home 16 $S -startTab home
 shot match-card 26 $S -startTab home -testTeams 1 -testMatch 1
 shot home-team 22 $S -startTab home -testScroll 1
-shot matches 14 $S -startSection matches
-shot films 14 $S -startSection movies
+shot matches 14 $S -testOpen matches
 shot teams 14 $S -testOpen teams
-shot account 9 $S -startTab account
 shot home-cinema 14 $S -startTab home -theme cinema
 shot settings 10 $S -testOpen settings
 shot editor 10 $S -testOpen editor
@@ -62,12 +60,12 @@ shot bein 12 $S -testOpen bein
 shot night 14 $S -testOpen night
 shot multi 14 $S -testOpen multi
 shot live 14 $S -startTab live
-shot movies 14 $S -testOpen movies
-shot shows 14 $S -testOpen shows
+shot movies 14 $S -startTab movies
+shot shows 14 $S -startTab shows
 shot search 8 $S -startTab search
 shot search-close 14 $S -startTab search -testSearch "crystl nihgt"
-shot sorted 14 $S -testOpen movies -testOrder rating
-shot sections 12 $S -testOpen movies -testSections 1
+shot sorted 14 $S -startTab movies -testOrder rating
+shot sections 12 $S -startTab movies -testSections 1
 shot english 18 $S -startTab home -language en
 # The typeface isn't in the repository, so its loader is checked with one of the Mac's own fonts.
 python3 Tests/pack_font.py "/System/Library/Fonts/Supplemental/Arial Unicode.ttf" "$PWD/shots/test.dat"
