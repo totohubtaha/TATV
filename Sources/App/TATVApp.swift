@@ -228,7 +228,7 @@ enum TestHooks {
         if d.bool(forKey: "testTeams") {
             // Follows whoever plays next, so the card always has a real match.
             await FootballStore.shared.refresh(force: true)
-            if let match = FootballStore.shared.matches.first(where: { $0.state == .before && $0.date > .now }) { app.toggleTeam(match.home); NSLog("TEST team=%@ match=%@", match.home.name, match.id) }
+            if let match = FootballStore.shared.matches.first(where: { $0.state == .before && $0.date > .now && $0.involves(["817", "86", "83", "364"]) }) ?? FootballStore.shared.matches.first(where: { $0.state == .before && $0.date > .now }) { app.toggleTeam(match.home); NSLog("TEST team=%@ match=%@", match.home.name, match.id) }
         }
         if d.bool(forKey: "testOutside") { await outside(app, player); return }
         if d.bool(forKey: "testFun") { await fun(app, player); return }

@@ -62,6 +62,7 @@ struct Backdrop: View {
     var body: some View {
         ZStack(alignment: .top) {
             TA.ground
+            if ThemeStore.shared.current.id != "dark" {
             Image("Crystal")
                 .resizable()
                 .scaledToFill()
@@ -73,6 +74,7 @@ struct Backdrop: View {
                 .clipped()
                 .opacity(0.5)
                 .mask(LinearGradient(colors: [.black, .black.opacity(0.4), .clear], startPoint: .top, endPoint: .bottom))
+            }
             RadialGradient(colors: [TA.second.opacity(0.28), .clear], center: .topTrailing, startRadius: 0, endRadius: 420).frame(height: 420)
             // Light low on the page gives the glass there something to bend.
             RadialGradient(colors: [TA.indigo.opacity(0.4), .clear], center: .bottomLeading, startRadius: 0, endRadius: 460)

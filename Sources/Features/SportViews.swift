@@ -33,10 +33,12 @@ private struct ClubColours: View {
     var body: some View {
         let a = Color(hex: match.home.color) ?? TA.indigo, b = Color(hex: match.away.color) ?? TA.second
         ZStack {
-            Color(white: 0.09)
+            Color.black
             LinearGradient(stops: [.init(color: a.opacity(0.75), location: 0), .init(color: a.opacity(0.35), location: 0.46), .init(color: b.opacity(0.35), location: 0.54), .init(color: b.opacity(0.75), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.62)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [.black.opacity(0.35), .black.opacity(0.8)], startPoint: .top, endPoint: .bottom)
         }
+        // The first club stands on the right in Arabic, and its colour with it.
+        .flipsForRightToLeftLayoutDirection(true)
     }
 }
 
@@ -107,6 +109,29 @@ private struct ScoreLine: View {
     }
 }
 
+/// A player of either club behind the card, else the clubs' colours.
+private struct CardPicture: View {
+    let match: Match
+    private var store: FootballStore { .shared }
+    var body: some View {
+        let photo = store.photo(match.home) ?? store.photo(match.away)
+        ZStack {
+            ClubColours(match: match)
+            if let photo {
+                Color.clear.overlay { RemoteImage(link: photo.url, maxPixel: 1296) }.clipped()
+                LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.4), .black.opacity(0.88)], startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .contentShape(Rectangle())
+        .task(id: match.id) {
+            // Cards that only fly past ask for nothing.
+            guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+            await store.loadPhoto(match.home, league: match.league)
+            if store.photo(match.home) == nil { await store.loadPhoto(match.away, league: match.league) }
+        }
+    }
+}
+
 /// A match in a row: time and league above, crests and names below.
 struct MatchCard: View {
     let match: Match
@@ -122,7 +147,7 @@ struct MatchCard: View {
         }
         .padding(12).frame(width: width, height: 168).frame(maxWidth: width == nil ? .infinity : nil)
         .foregroundStyle(.white)
-        .background { ClubColours(match: match).onTapGesture { open = true } }
+        .background { CardPicture(match: match).onTapGesture { open = true } }
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.13)).allowsHitTesting(false))
         .accessibilityElement(children: .contain)
@@ -138,36 +163,94 @@ struct MatchCard: View {
     }
 }
 
-/// The favourite team's match, with the time left counted down.
-struct MyMatchCard: View {
+/// The players of both clubs, side by side and fading into black. A club without a recent picture shows its crest, lit in its colour.
+struct MatchPoster: View {
+    let match: Match
+    private var store: FootballStore { .shared }
+    var body: some View {
+        GeometryReader { geo in
+            let size = CGSize(width: geo.size.width * 0.62, height: geo.size.height * 0.76)
+            // The first team stands where reading starts.
+            let left = arabic ? match.away : match.home, right = arabic ? match.home : match.away
+            ZStack(alignment: .topLeading) {
+                Color.black
+                half(left, size).mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
+                half(right, size).mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .trailing, endPoint: .leading))
+                    .offset(x: geo.size.width - size.width)
+                LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.2), .init(color: .clear, location: 0.36), .init(color: .black.opacity(0.8), location: 0.62), .init(color: .black, location: 0.76)], startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .task(id: match.id) {
+            async let a: Void = store.loadPhoto(match.home, league: match.league)
+            async let b: Void = store.loadPhoto(match.away, league: match.league)
+            _ = await (a, b)
+        }
+        .accessibilityHidden(true)
+    }
+    @ViewBuilder private func half(_ team: Team, _ size: CGSize) -> some View {
+        let colour = Color(hex: team.color) ?? TA.accent
+        ZStack {
+            if let photo = store.photo(team) { PlayerCut(photo: photo, size: size).transition(.opacity) } else {
+                RadialGradient(colors: [colour.opacity(0.55), .clear], center: UnitPoint(x: 0.5, y: 0.45), startRadius: 0, endRadius: size.width)
+                Crest(team: team, size: size.width * 0.62).offset(y: -size.height * 0.06)
+            }
+            LinearGradient(colors: [colour.opacity(0.22), .clear], startPoint: .top, endPoint: .center).blendMode(.softLight)
+        }
+        .frame(width: size.width, height: size.height).clipped()
+        .animation(.smooth(duration: 0.5), value: store.photo(team))
+    }
+}
+
+/// One player, enlarged and moved so the face is always inside.
+private struct PlayerCut: View {
+    let photo: PlayerPhoto
+    let size: CGSize
+    @State private var image: UIImage?
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black
+            if let image {
+                let zoom = min(max(0.3 / photo.face, 1), 1.6), h = size.height * zoom, w = h * image.size.width / image.size.height
+                Image(uiImage: image).resizable().frame(width: w, height: h).saturation(0.9).contrast(1.08)
+                    .offset(x: min(0, max(size.width - w, size.width * 0.5 - photo.x * w)), y: min(0, max(size.height - h, size.height * 0.36 - photo.y * h)))
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .task(id: photo.url) {
+            guard let url = URL(string: photo.url) else { return }
+            let loaded = await ImageLoader.shared.image(url, maxPixel: 1296)
+            if !Task.isCancelled { withAnimation(.smooth) { image = loaded } }
+        }
+    }
+}
+
+/// What stands over the players: league, clubs, the time left and the way to the channels.
+struct MatchCaption: View {
     let match: Match
     @State private var open = false
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 15) {
             HStack(spacing: 8) {
                 LeagueMark(league: match.league, size: 24)
                 Text(League.find(match.league)?.title(arabic: arabic) ?? "").font(.ta(.subheadline, .semibold)).lineLimit(1)
-                Spacer()
                 MatchPill(match: match)
             }
-            HStack(alignment: .top, spacing: 6) {
-                side(match.home); ScoreLine(match: match, size: 40).fixedSize().padding(.top, 18); side(match.away)
+            HStack(alignment: .center, spacing: 6) {
+                side(match.home); ScoreLine(match: match, size: 40).fixedSize(); side(match.away)
             }
             if match.state == .before, match.timed { Countdown(to: match.date) }
             Button { open = true } label: { ShowcaseLabel(title: match.state == .live ? L("شاهد الآن", "Watch now") : L("القنوات الناقلة", "Channels"), icon: match.state == .live ? "play.fill" : "tv") }
-                .buttonStyle(.plain).frame(maxWidth: 230)
+                .buttonStyle(.plain).frame(width: 200)
         }
-        .padding(18).foregroundStyle(.white)
-        .background { ClubColours(match: match) }
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(.white.opacity(0.15)).allowsHitTesting(false))
-        .padding(.horizontal, 16)
+        .foregroundStyle(.white)
         .sheet(isPresented: $open) { MatchSheet(match: match) }
     }
     private func side(_ team: Team) -> some View {
-        VStack(spacing: 9) {
-            Crest(team: team, size: 80)
-            Text(team.title(arabic: arabic)).font(.ta(.headline, .bold)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+        VStack(spacing: 7) {
+            Crest(team: team, size: 62)
+            Text(team.title(arabic: arabic)).font(.ta(.title3, .bold)).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity).accessibilityElement(children: .combine)
     }
@@ -218,19 +301,19 @@ struct PickTeamCard: View {
     }
 }
 
-/// The favourite's card and the day's matches, on the home screen.
+/// The day's matches on the home screen. The favourite's own match is one of the large pages at the top.
 struct SportShelf: View {
     @Environment(AppModel.self) private var app
     let showAll: () -> Void
     private var store: FootballStore { .shared }
     var body: some View {
         let teams = Set(app.user.teams.map(\.id)), leagues = Set(app.user.leagues)
-        let mine = store.matches.featured(teams: teams, leagues: leagues)
+        let mine = store.matches.featured(teams: teams, leagues: leagues) ?? store.matches.highlight()
         let today = store.matches.on(.now, teams: teams, leagues: leagues).filter { $0.id != mine?.id }
         // On a day without matches the next ones take the row.
         let next = today.isEmpty ? Array(store.matches.filter { $0.state == .before && $0.date > .now && $0.id != mine?.id }.sorted { $0.date < $1.date }.prefix(12)) : today
         VStack(spacing: 22) {
-            if let mine { MyMatchCard(match: mine) } else if teams.isEmpty, leagues.isEmpty { PickTeamCard() }
+            if teams.isEmpty, leagues.isEmpty { PickTeamCard() }
             if !next.isEmpty {
                 VStack(spacing: 12) {
                     Button(action: showAll) {
@@ -274,7 +357,7 @@ struct MatchesPage: View {
         let shown = league.map { id in all.filter { $0.league == id } } ?? all
         let present = League.all.filter { l in all.contains { $0.league == l.id } }
         VStack(spacing: 18) {
-            if let mine = store.matches.featured(teams: teams, leagues: leagues) { MyMatchCard(match: mine) } else if teams.isEmpty, leagues.isEmpty { PickTeamCard() }
+            if teams.isEmpty, leagues.isEmpty { PickTeamCard() }
             strip {
                 ForEach(-1..<10) { i in
                     let date = Calendar.current.date(byAdding: .day, value: i, to: .now) ?? .now

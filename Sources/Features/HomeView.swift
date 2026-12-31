@@ -21,11 +21,19 @@ struct HomeView: View {
 
     private var features: [Feature] {
         switch section {
-        case nil: Feature.pick(latestMovies, latestShows)
-        case .movies: Feature.pick(latestMovies, [])
-        case .shows: Feature.pick([], latestShows)
-        case .matches: []
+        case nil:
+            // Films and series lead; the match is the second page.
+            let films = Feature.pick(latestMovies, latestShows)
+            return match.map { Array(films.prefix(1)) + [.match($0)] + Array(films.dropFirst()) } ?? films
+        case .movies: return Feature.pick(latestMovies, [])
+        case .shows: return Feature.pick([], latestShows)
+        case .matches: return match.map { [.match($0)] } ?? []
         }
+    }
+    /// The favourite's match, or the day's biggest for someone who follows nobody.
+    private var match: Match? {
+        let all = FootballStore.shared.matches
+        return all.featured(teams: Set(app.user.teams.map(\.id)), leagues: Set(app.user.leagues)) ?? all.highlight()
     }
 
     var body: some View {
@@ -108,10 +116,10 @@ struct HomeView: View {
     // MARK: Contents
 
     @ViewBuilder private var everything: some View {
-        SportShelf { withAnimation(.smooth) { section = .matches } }.id("rows")
-        if !app.continueWatching.isEmpty { continueRow(app.continueWatching) }
         movieShelf(L("أحدث الأفلام", "New movies"), latestMovies)
         showShelf(L("أحدث المسلسلات", "New series"), latestShows)
+        if !app.continueWatching.isEmpty { continueRow(app.continueWatching) }
+        SportShelf { withAnimation(.smooth) { section = .matches } }.id("rows")
         channelRow(L("قنواتك المفضلة", "Favourite channels"), app.user.channels.compactMap { app.live.snapshot.byID[$0] })
         TopTen(movies: topMovies)
         myList

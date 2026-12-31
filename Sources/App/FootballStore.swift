@@ -1,5 +1,7 @@
 import Foundation
 import Observation
+import UIKit
+import Vision
 
 /// Fixtures and scores for every league the app knows. Kept between launches, so the cards show at once.
 @MainActor @Observable
@@ -17,7 +19,60 @@ final class FootballStore {
         return URLSession(configuration: c)
     }()
 
+    // MARK: Player pictures
+
+    private struct Kept: Codable { var photo: PlayerPhoto?; var date: Date }
+    private var kept: [String: Kept] = [:]
+    @ObservationIgnored private var asking = Set<String>()
+    @ObservationIgnored private let photoFile = URL.cachesDirectory.appending(path: "players.json")
+
+    func photo(_ team: Team) -> PlayerPhoto? { kept[team.id]?.photo }
+    /// Looks for a newer picture twice a day.
+    func loadPhoto(_ team: Team, league: String) async {
+        if let have = kept[team.id], Date().timeIntervalSince(have.date) < 43200 { return }
+        guard asking.insert(team.id).inserted else { return }
+        defer { asking.remove(team.id) }
+        async let a = session.data(from: FootballFeed.news(league, team: team.id))
+        async let b = session.data(from: FootballFeed.roster(league, team: team.id))
+        guard let news = try? await a.0, let roster = try? await b.0 else { return }
+        var best: PlayerPhoto?
+        for photo in FootballFeed.photos(news, players: FootballFeed.players(roster)).prefix(4) {
+            guard let url = URL(string: photo.url), let image = await ImageLoader.shared.image(url, maxPixel: 1296)?.cgImage else { continue }
+            let found = await Task.detached(priority: .utility) { Self.locate(photo, image) }.value
+            if let found { best = found; break }
+        }
+        #if DEBUG
+        NSLog("TEST photo team=%@ player=%@ x=%.2f y=%.2f face=%.2f", team.name, best?.player ?? "none", best?.x ?? 0, best?.y ?? 0, best?.face ?? 0)
+        #endif
+        kept[team.id] = Kept(photo: best, date: .now)
+        try? JSONEncoder().encode(kept).write(to: photoFile, options: .atomic)
+    }
+    /// Finds the player, so the crop never cuts a face. Nil when nobody is large enough.
+    nonisolated private static func locate(_ photo: PlayerPhoto, _ image: CGImage) -> PlayerPhoto? {
+        var out = photo
+        func use(_ box: CGRect) { out.x = box.midX; out.y = 1 - box.midY; out.face = box.height }
+        let faces = VNDetectFaceRectanglesRequest(), people = VNDetectHumanRectanglesRequest()
+        people.upperBodyOnly = false
+        #if targetEnvironment(simulator)
+        faces.usesCPUOnly = true; people.usesCPUOnly = true
+        #endif
+        let handler = VNImageRequestHandler(cgImage: image)
+        try? handler.perform([faces])
+        if let face = faces.results?.map(\.boundingBox).max(by: { $0.height < $1.height }), face.height > 0.06 { use(face); return out }
+        try? handler.perform([people])
+        if let body = people.results?.map(\.boundingBox).max(by: { $0.width * $0.height < $1.width * $1.height }), body.height > 0.45 {
+            use(CGRect(x: body.minX, y: body.maxY - body.height * 0.17, width: body.width, height: body.height * 0.15)); return out
+        }
+        let size = CGSize(width: image.width, height: image.height)
+        let old = CIDetector(ofType: CIDetectorTypeFace, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])?.features(in: CIImage(cgImage: image)) ?? []
+        if let face = old.map(\.bounds).max(by: { $0.height < $1.height }), face.height / size.height > 0.06 {
+            use(CGRect(x: face.minX / size.width, y: face.minY / size.height, width: face.width / size.width, height: face.height / size.height)); return out
+        }
+        return nil
+    }
+
     private init() {
+        if let data = try? Data(contentsOf: photoFile), let saved = try? JSONDecoder().decode([String: Kept].self, from: data) { kept = saved }
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([Match].self, from: data) { matches = saved }
     }
 

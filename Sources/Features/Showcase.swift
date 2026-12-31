@@ -2,12 +2,12 @@ import SwiftUI
 
 /// A film or series shown full width at the top of the home screen.
 enum Feature: Identifiable, Hashable {
-    case movie(Movie), show(Show)
-    var id: String { switch self { case .movie(let m): "m\(m.id)"; case .show(let s): "s\(s.id)" } }
-    var title: String { switch self { case .movie(let m): m.name; case .show(let s): s.name } }
-    var picture: String? { switch self { case .movie(let m): m.poster; case .show(let s): s.poster ?? s.backdrop } }
-    var rating: Double { switch self { case .movie(let m): m.rating; case .show(let s): s.rating } }
-    var categoryID: String { switch self { case .movie(let m): m.categoryID; case .show(let s): s.categoryID } }
+    case movie(Movie), show(Show), match(Match)
+    var id: String { switch self { case .movie(let m): "m\(m.id)"; case .show(let s): "s\(s.id)"; case .match(let g): "g\(g.id)" } }
+    var title: String { switch self { case .movie(let m): m.name; case .show(let s): s.name; case .match(let g): "\(g.home.title(arabic: AppLanguage.current == .arabic)) × \(g.away.title(arabic: AppLanguage.current == .arabic))" } }
+    var picture: String? { switch self { case .movie(let m): m.poster; case .show(let s): s.poster ?? s.backdrop; case .match: nil } }
+    var rating: Double { switch self { case .movie(let m): m.rating; case .show(let s): s.rating; case .match: 0 } }
+    var categoryID: String { switch self { case .movie(let m): m.categoryID; case .show(let s): s.categoryID; case .match: "" } }
 
     /// Two films, then a series, and so on.
     static func pick(_ movies: [Movie], _ shows: [Show]) -> [Feature] {
@@ -25,7 +25,6 @@ struct Showcase: View {
     let features: [Feature]
     /// False while something covers the page, so it doesn't turn unseen.
     var turning = true
-    static let height: CGFloat = 640
     @Environment(AppModel.self) private var app
     @Environment(PlayerSession.self) private var player
     @Environment(\.accessibilityReduceMotion) private var still
@@ -45,14 +44,22 @@ struct Showcase: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $current)
-        .frame(height: Self.height)
+        // Nearly the whole screen, with the next row just showing.
+        .containerRelativeFrame(.vertical) { height, _ in max(580, height * 0.86) }
         .mask(LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .black.opacity(0.7), location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
         // Pulling down stretches the picture instead of showing a gap.
-        .visualEffect { view, geo in view.scaleEffect(1 + max(0, geo.frame(in: .scrollView(axis: .vertical)).minY) / Self.height, anchor: .bottom) }
+        .visualEffect { view, geo in view.scaleEffect(1 + max(0, geo.frame(in: .scrollView(axis: .vertical)).minY) / max(geo.size.height, 1), anchor: .bottom) }
         .overlay(alignment: .bottom) { if let shown { caption(shown) } }
+        #if DEBUG
+        .task(id: features.map(\.id)) {
+            // Turns to the match for its screenshot.
+            if UserDefaults.standard.bool(forKey: "testMatch"), let match = features.first(where: { $0.id.hasPrefix("g") }) { current = match.id }
+        }
+        #endif
         .task(id: shown?.id) {
             guard let shown, plots[shown.id] == nil else { return }
             switch shown {
+            case .match: return
             case .show(let s): plots[shown.id] = s.plot ?? ""
             case .movie(let m):
                 // Skip pages that only fly past.
@@ -69,7 +76,7 @@ struct Showcase: View {
 
     private func page(_ feature: Feature) -> some View {
         link(feature) {
-            Color.clear.overlay { RemoteImage(link: feature.picture, maxPixel: 1400) }.clipped()
+            Color.clear.overlay { if case .match(let game) = feature { MatchPoster(match: game) } else { RemoteImage(link: feature.picture, maxPixel: 1400) } }.clipped()
                 .overlay(alignment: .top) { LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom).frame(height: 150) }
                 .contentShape(Rectangle())
         }
@@ -81,11 +88,13 @@ struct Showcase: View {
         switch feature {
         case .movie(let m): NavigationLink(value: m, label: label)
         case .show(let s): NavigationLink(value: s, label: label)
+        case .match: label()
         }
     }
 
     private func caption(_ feature: Feature) -> some View {
         VStack(spacing: 14) {
+            if case .match(let game) = feature { MatchCaption(match: game).id(feature.id).transition(.opacity) } else {
             VStack(spacing: 7) {
                 Text(feature.title).font(.ta(.largeTitle, .bold)).lineLimit(2).minimumScaleFactor(0.7)
                 let plot = plots[feature.id] ?? ""
@@ -97,13 +106,15 @@ struct Showcase: View {
                 switch feature {
                 case .movie(let m): Button { player.play(m.playItem(), app: app) } label: { ShowcaseLabel(title: L("شاهد الآن", "Watch now"), icon: "play.fill") }
                 case .show(let s): NavigationLink(value: s) { ShowcaseLabel(title: L("شاهد الآن", "Watch now"), icon: "play.fill") }
+                case .match: EmptyView()
                 }
             }
             .buttonStyle(.plain).frame(width: 168)
+            }
             HStack(spacing: 6) {
                 ForEach(features) { f in Capsule().fill(.white.opacity(f.id == feature.id ? 1 : 0.4)).frame(width: f.id == feature.id ? 20 : 6.5, height: 6.5) }
             }
-            .padding(.top, 12).accessibilityHidden(true)
+            .padding(.top, 8).opacity(features.count > 1 ? 1 : 0).accessibilityHidden(true)
         }
         .foregroundStyle(TA.text).padding(.horizontal, 24).padding(.bottom, 6)
         .animation(.smooth(duration: 0.4), value: feature.id)
@@ -112,6 +123,7 @@ struct Showcase: View {
         switch feature {
         case .movie(let m): app.movies.snapshot.categories.first { $0.id == m.categoryID }?.name ?? L("فيلم", "Film")
         case .show(let s): app.shows.snapshot.categories.first { $0.id == s.categoryID }?.name ?? L("مسلسل", "Series")
+        case .match: ""
         }
     }
 }

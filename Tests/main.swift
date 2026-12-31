@@ -100,6 +100,14 @@ let before = Date(timeIntervalSince1970: 1_799_330_000)
 check(games.featured(teams: ["3"], leagues: ["ksa.1"], now: before)?.id == "10" && games.featured(teams: [], leagues: ["ksa.1"], now: before)?.id == "9" && games.featured(teams: [], leagues: [], now: before) == nil, "favourite team comes before favourite league")
 check(FootballFeed.months(from: noon, to: noon.addingTimeInterval(10 * 86400)) == ["202612", "202701"] && FootballFeed.months(from: noon, to: noon) == ["202612"], "months to read")
 check(MatchChannels.names(games[0], in: "الدوري السعودي: الهلال - النصر") && !MatchChannels.names(games[1], in: "الأخبار") && MatchChannels.isSport("beIN SPORTS 1") && !MatchChannels.isSport("MBC 1"), "channels for a match")
+let news = """
+{"articles":[{"images":[{"width":1296,"url":"https://a.espncdn.com/photo/2026/1228/r1_1296x729.jpg"}],"categories":[{"type":"team","teamId":1},{"type":"athlete","athleteId":7,"description":"A"}]},
+{"images":[{"width":1296,"url":"https://a.espncdn.com/photo/2026/0104/r2_1296x729.jpg"}],"categories":[{"type":"athlete","athleteId":7,"description":"A"}]},
+{"images":[{"width":1296,"url":"https://a.espncdn.com/photo/2026/1228/r3_1296x729.jpg"}],"categories":[{"type":"athlete","athleteId":8,"description":"B"}]},
+{"images":[{"width":1296,"url":"https://a.espncdn.com/photo/2026/1228/r4_1296x729.jpg"}],"categories":[{"type":"athlete","athleteId":7},{"type":"athlete","athleteId":9}]}]}
+"""
+check(FootballFeed.photos(Data(news.utf8), players: ["7", "9"], now: noon).map(\.url) == ["https://a.espncdn.com/photo/2026/1228/r1_1296x729.jpg"], "only recent pictures of one current player")
+check(games.highlight(now: before)?.id == "9", "match for someone who follows nobody")
 // Widgets and links
 for link in [AppLink.play("live-12-"), .play("catchup-3-2026-12-29:20-00"), .page(.multi), .search] { check(AppLink(link.url) == link, "link \(link.url)") }
 check(AppLink(URL(string: "tatv://open/nothing")!) == nil && AppLink(URL(string: "https://play?id=1")!) == nil && AppLink(URL(string: "tatv://play")!) == nil, "bad links refused")

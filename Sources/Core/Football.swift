@@ -114,11 +114,55 @@ enum FootballFeed {
     }
 }
 
+/// A recent press picture of one of a team's current players, and where the player is in it.
+struct PlayerPhoto: Codable, Hashable, Sendable {
+    var url: String
+    var player: String
+    var x = 0.5
+    var y = 0.3
+    /// The face's height as a share of the picture's.
+    var face = 0.2
+}
+
+extension FootballFeed {
+    static func news(_ league: String, team: String) -> URL { URL(string: "\(base)\(league)/news?team=\(team)&limit=30")! }
+    static func roster(_ league: String, team: String) -> URL { URL(string: "\(base)\(league)/teams/\(team)/roster")! }
+    static func players(_ data: Data) -> Set<String> {
+        let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return Set((root?["athletes"] as? [[String: Any]] ?? []).compactMap { J.opt($0["id"]) })
+    }
+    /// Pictures about exactly one player who is in the squad today, taken in the last half year: older ones often show a former club's shirt.
+    static func photos(_ data: Data, players: Set<String>, now: Date = .now) -> [PlayerPhoto] {
+        let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        var seen = Set<String>()
+        return (root?["articles"] as? [[String: Any]] ?? []).compactMap { article in
+            let tags = article["categories"] as? [[String: Any]] ?? []
+            let people = tags.filter { J.str($0["type"]) == "athlete" }
+            guard Set(people.compactMap { J.opt($0["athleteId"]) }).count == 1, let id = J.opt(people[0]["athleteId"]), players.contains(id),
+                  Set(tags.compactMap { J.opt($0["teamId"]) }).count <= 3 else { return nil }
+            for image in article["images"] as? [[String: Any]] ?? [] {
+                guard let url = J.opt(image["url"]), Double(J.str(image["width"])) ?? 0 >= 1000, let path = url.components(separatedBy: "/photo/").dropFirst().first else { continue }
+                // The path starts with the day: 2026/1229/…
+                let digits = path.split(separator: "/").prefix(2).joined()
+                guard digits.count == 8, let taken = date("\(digits.prefix(4))-\(digits.dropFirst(4).prefix(2))-\(digits.suffix(2))T00:00Z"), now.timeIntervalSince(taken) < 183 * 86400, seen.insert(url).inserted else { continue }
+                return PlayerPhoto(url: url, player: J.str(people[0]["description"]))
+            }
+            return nil
+        }
+    }
+}
+
 extension Array where Element == Match {
     /// The match to put on the home screen: one that is on, else the next one, favourite teams before favourite leagues.
     func featured(teams: Set<String>, leagues: Set<String>, now: Date = .now) -> Match? {
         let open = filter { $0.state == .live || $0.state == .before && $0.date > now.addingTimeInterval(-7200) }.sorted { ($0.state == .live ? 0 : 1, $0.date) < ($1.state == .live ? 0 : 1, $1.date) }
         return open.first { $0.involves(teams) } ?? open.first { leagues.contains($0.league) }
+    }
+    /// For someone who follows nobody: the nearest day's match from the league listed first.
+    func highlight(now: Date = .now, calendar: Calendar = .current) -> Match? {
+        let order = League.all.enumerated().reduce(into: [String: Int]()) { $0[$1.element.id] = $1.offset }
+        return filter { $0.state == .live || $0.state == .before && $0.date > now }
+            .min { (calendar.startOfDay(for: $0.date), order[$0.league] ?? 99, $0.date) < (calendar.startOfDay(for: $1.date), order[$1.league] ?? 99, $1.date) }
     }
     /// A day's matches: favourites first, then those that are on, then by time.
     func on(_ day: Date, teams: Set<String>, leagues: Set<String>, calendar: Calendar = .current) -> [Match] {
