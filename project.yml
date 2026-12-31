@@ -9,7 +9,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.4.0"
+    MARKETING_VERSION: "2.3.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_BITCODE: NO
@@ -17,18 +17,14 @@ targets:
   TATV:
     type: application
     platform: iOS
-    sources: [Sources, Shared]
+    sources: [Sources]
     dependencies:
-      - target: TATVWidgets
       - package: VLCKitSPM
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.taplus.tatv
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-    entitlements:
-      path: Generated/App.entitlements
-      properties: { com.apple.security.application-groups: [group.app.taplus.tatv] }
     info:
       path: Generated/Info.plist
       properties:
@@ -39,8 +35,6 @@ targets:
         CFBundleLocalizations: [ar, en]
         UILaunchScreen: { UIColorName: Ground, UIImageName: LaunchMark }
         UIBackgroundModes: [audio]
-        NSSupportsLiveActivities: true
-        CFBundleURLTypes: [{ CFBundleURLName: app.taplus.tatv, CFBundleURLSchemes: [tatv] }]
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
         # Providers' servers are commonly plain http.
@@ -50,35 +44,3 @@ targets:
         UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-  TATVWidgets:
-    type: app-extension
-    platform: iOS
-    sources:
-      - Widgets
-      - Shared
-      # Plain models and wording the widgets share with the app.
-      - Sources/Core/WidgetBoard.swift
-      - Sources/Core/Models.swift
-      - Sources/Core/Networks.swift
-      - Sources/Core/Fun.swift
-      - Sources/Core/XtreamClient.swift
-      - Sources/App/Localization.swift
-    dependencies:
-      - sdk: WidgetKit.framework
-      - sdk: SwiftUI.framework
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.taplus.tatv.widgets
-        SKIP_INSTALL: YES
-    entitlements:
-      path: Generated/Widgets.entitlements
-      properties: { com.apple.security.application-groups: [group.app.taplus.tatv] }
-    info:
-      path: Generated/Widgets-Info.plist
-      properties:
-        CFBundleDisplayName: TA TV
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        CFBundleDevelopmentRegion: ar
-        CFBundleLocalizations: [ar, en]
-        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }

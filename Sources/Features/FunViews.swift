@@ -1,13 +1,12 @@
 import SwiftUI
 
-enum FunRoute: Hashable { case night, recap, mine, multi }
+enum FunRoute: Hashable { case night, recap, mine }
 
 struct FunShelf: View {
     var body: some View {
         GlassGroup(spacing: 10) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 11), GridItem(.flexible())], spacing: 11) {
+            HStack(spacing: 11) {
                 card(.night, "moon.stars.fill", L("سهرة الليلة", "Tonight"))
-                card(.multi, "rectangle.split.2x2.fill", L("4 قنوات معًا", "Four channels"))
                 card(.mine, "infinity.circle.fill", L("قنواتي", "My channels"))
                 card(.recap, "trophy.fill", L("ملخصي", "My recap"))
             }
@@ -16,11 +15,11 @@ struct FunShelf: View {
     }
     private func card(_ route: FunRoute, _ icon: String, _ title: String) -> some View {
         NavigationLink(value: route) {
-            HStack(spacing: 11) {
-                Image(systemName: icon).font(.title3).foregroundStyle(TA.accent)
+            VStack(spacing: 9) {
+                Image(systemName: icon).font(.title2).foregroundStyle(TA.accent)
                 Text(title).font(.ta(.subheadline, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(TA.text).frame(maxWidth: .infinity, minHeight: 62).glassCard(24, interactive: true)
+            .foregroundStyle(TA.text).frame(maxWidth: .infinity, minHeight: 88).glassCard(24, interactive: true)
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .buttonStyle(PressStyle())
@@ -319,7 +318,7 @@ struct RecapView: View {
                 }
                 .padding(.top, 8)
                 VStack(spacing: 14) {
-                    Label(streak > 0 ? streakText(streak) : L("ابدأ سلسلتك اليوم", "Start a streak today"), systemImage: "flame.fill").font(.ta(.headline)).foregroundStyle(streak > 0 ? TA.star : TA.muted)
+                    Label(streak > 0 ? L("\(streak) أيام متتالية", "\(streak)-day streak") : L("ابدأ سلسلتك اليوم", "Start a streak today"), systemImage: "flame.fill").font(.ta(.headline)).foregroundStyle(streak > 0 ? TA.star : TA.muted)
                     HStack {
                         ForEach(stats.week(), id: \.date) { day in
                             VStack(spacing: 6) {
@@ -394,7 +393,7 @@ private struct RecapCard: View {
             Text(profile.name).font(.ta(.title2, .bold))
             Text(stats.total / 3600, format: .number.precision(.fractionLength(stats.total < 36000 ? 1 : 0))).font(.system(size: 92, weight: .black, design: .rounded)).foregroundStyle(TA.accent)
             Text(L("ساعة مشاهدة على TA TV", "hours on TA TV")).font(.ta(.headline))
-            if streak > 1 { Label(streakText(streak), systemImage: "flame.fill").font(.ta(.headline)).foregroundStyle(TA.star) }
+            if streak > 1 { Label(L("\(streak) أيام متتالية", "\(streak)-day streak"), systemImage: "flame.fill").font(.ta(.headline)).foregroundStyle(TA.star) }
             VStack(spacing: 8) { ForEach(Array(stats.top(3).enumerated()), id: \.offset) { i, row in Text(verbatim: "\(i + 1). \(row.title)").font(.ta(.subheadline)).lineLimit(1) } }.padding(.top, 6)
             HStack(spacing: 18) { ForEach(Badge.allCases.filter { $0.progress(stats, streak: streak) >= 1 }) { Image(systemName: $0.icon).font(.title2).foregroundStyle(TA.star) } }.padding(.top, 8)
             Spacer(minLength: 0)

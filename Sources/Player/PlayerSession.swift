@@ -33,8 +33,6 @@ final class PlayerSession {
     /// True once the clock has moved a few times. Pausing earlier can leave the screen black.
     @ObservationIgnored private(set) var hasPicture = false
     @ObservationIgnored private var ticks = 0
-    /// Playing for a moment only to get a picture after a jump while paused.
-    @ObservationIgnored private(set) var settling = false
     var presentation: Presentation = .hidden
     var fill = false { didSet { host.fill = fill } }
 
@@ -121,9 +119,8 @@ final class PlayerSession {
         if followsHost, phase != .failed { return }
         isPlaying ? pause() : resume()
     }
-    func pause() { settling = false; wantsPlayback = false; engine?.pause() }
+    func pause() { wantsPlayback = false; engine?.pause() }
     func resume() {
-        settling = false
         wantsPlayback = true
         switch phase {
         case .failed: retry()
@@ -137,13 +134,6 @@ final class PlayerSession {
         let target = min(max(seconds, 0), max(duration - 1, 0))
         position = target
         engine?.seek(to: target)
-        // VLC drops the picture when it jumps while paused, so it runs briefly until there is a new one.
-        if engineKind == .vlc, phase == .paused || settling {
-            settling = true
-            hasPicture = false
-            ticks = -1
-            engine?.play()
-        }
         updateNowPlaying()
     }
     func skip(_ seconds: Double) { if !followsHost, item?.isLive == false, duration > 0 { seek(to: position + seconds) } }
@@ -258,7 +248,6 @@ final class PlayerSession {
         hasPlayed = false
         hasPicture = false
         ticks = 0
-        settling = false
         wantsPlayback = true
         phase = .loading
         let source = sources[index]
@@ -348,7 +337,6 @@ final class PlayerSession {
             }
         case .time(let time, let length):
             if hasPlayed, time > 0, time != position { ticks += 1; hasPicture = ticks >= 3 }
-            if settling, hasPicture { pause() }
             countWatch()
             // The first ticks after a resume can still report zero.
             if hasPlayed || time > 0 { position = time }

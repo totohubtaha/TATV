@@ -71,14 +71,6 @@ check(MyChannel.lineup([[ep(1), ep(2), ep(3)], [ep(10)], [ep(20), ep(1)]]).map(\
 check(IntroMark(start: 10, end: 70).contains(30) && !IntroMark(start: 10, end: 70).contains(69) && !IntroMark(start: 10, end: 0).contains(20), "intro marks")
 check(ChannelTwin.find(116, tried: [116], in: live)?.id == 117 && ChannelTwin.find(117, tried: [116, 117], in: live) == nil, "stand-in channel")
 check(ChannelTwin.find(103, tried: [103], in: live)?.id == 104 && ChannelTwin.find(102, tried: [102], in: live) == nil, "stand-in prefers quality")
-// Widgets and links
-for link in [AppLink.play("live-12-"), .play("catchup-3-2026-12-29:20-00"), .page(.multi), .search] { check(AppLink(link.url) == link, "link \(link.url)") }
-check(AppLink(URL(string: "tatv://open/nothing")!) == nil && AppLink(URL(string: "https://play?id=1")!) == nil && AppLink(URL(string: "tatv://play")!) == nil, "bad links refused")
-var board = WidgetBoard()
-board.watching = (0..<8).map { .init(id: "\($0)", title: "t", image: Data(count: 20_000)) }
-board.channels = (0..<12).map { .init(id: "c\($0)", title: "t", image: Data(count: 6_000)) }
-let small = board.trimmed(to: 90_000)
-check(try! JSONEncoder().encode(small).count <= 90_000 && small.watching.count == 8 && small.channels.count == 12 && small.watching[0].image != nil && small.channels[0].image != nil, "board fits the Keychain")
 // Watch rooms
 var wire = MQTT.publish("a/b", Data(repeating: 7, count: 300)) + Data([0x20, 2, 0, 0]) + Data([0x90, 3, 0, 1, 0])
 let tail = wire.suffix(3); wire.removeLast(3)

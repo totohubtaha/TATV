@@ -48,17 +48,6 @@ struct HomeView: View {
                 .padding(.bottom, 24)
             }
             .refreshable { await Task { await app.refresh() }.value }
-            .navigationDestination(item: Binding(get: { Router.shared.page }, set: { Router.shared.page = $0 })) { page in
-                switch page {
-                case .bein: NetworkView(network: .bein)
-                case .osn: NetworkView(network: .osn)
-                case .sky: NetworkView(network: .sky)
-                case .night: NightView()
-                case .mine: MyChannelsView()
-                case .recap: RecapView()
-                case .multi: MultiView()
-                }
-            }
             .screenBackground()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -380,7 +369,7 @@ extension View {
             .navigationDestination(for: Channel.self) { GuideView(channel: $0) }
             .navigationDestination(for: Network.self) { NetworkView(network: $0) }
             .navigationDestination(for: FunRoute.self) { route in
-                switch route { case .night: NightView(); case .recap: RecapView(); case .mine: MyChannelsView(); case .multi: MultiView() }
+                switch route { case .night: NightView(); case .recap: RecapView(); case .mine: MyChannelsView() }
             }
     }
 }

@@ -16,14 +16,6 @@ jobs:
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           brew list xcodegen >/dev/null 2>&1 || brew install --quiet xcodegen
           xcodegen generate
-      - name: Packages
-        run: |
-          # GitHub's download servers sometimes drop the player engine, so try for a few minutes.
-          for wait in 10 30 60 90 0; do
-            xcodebuild -resolvePackageDependencies -project TATV.xcodeproj -scheme TATV > packages.log 2>&1 && exit 0
-            grep -E "error|failed" packages.log | cut -c1-200 | head -3; sleep $wait
-          done
-          exit 1
       - name: Core tests
         run: |
           python3 Tests/mock/server.py 8099 > mock.log 2>&1 &
@@ -55,19 +47,11 @@ jobs:
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           brew list xcodegen >/dev/null 2>&1 || brew install --quiet xcodegen
           xcodegen generate
-      - name: Packages
-        run: |
-          # GitHub's download servers sometimes drop the player engine, so try for a few minutes.
-          for wait in 10 30 60 90 0; do
-            xcodebuild -resolvePackageDependencies -project TATV.xcodeproj -scheme TATV -derivedDataPath build-sim > packages.log 2>&1 && exit 0
-            grep -E "error|failed" packages.log | cut -c1-200 | head -3; sleep $wait
-          done
-          exit 1
       - name: Build
         run: |
           set -o pipefail
           xcodebuild build -project TATV.xcodeproj -scheme TATV -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build-sim ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO 2>&1 | tee build.log | grep -E "error:|BUILD" || { grep -E "error" build.log | head -40; exit 1; }
+            -derivedDataPath build-sim ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|BUILD" || { grep -E "error" build.log | head -40; exit 1; }
       - name: Room friend
         if: matrix.part == 'room'
         run: xcrun swiftc -swift-version 5 Sources/Core/*.swift Tests/room/main.swift -o friend
