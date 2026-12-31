@@ -487,13 +487,14 @@ struct FilterSheet: View {
         }
         .foregroundStyle(TA.text).glassSheet()
         .onAppear { draft = app.user.filter }
-        .task(id: draft) {
+        .task(id: Count(filter: draft, channels: app.book.single.count)) {
             let (book, filter) = (app.book, draft)
             let made = await Task.detached(priority: .userInitiated) { book.entries(filter) }.value
             if !Task.isCancelled { left = shelf.pick(made, app).count }
         }
         .sensoryFeedback(.selection, trigger: draft)
     }
+    private struct Count: Equatable { let filter: ChannelFilter, channels: Int }
     private var hidesTypes: Bool { if case .genre = shelf { true } else { false } }
     private func flip<V: Hashable>(_ set: inout Set<V>, _ value: V) { if set.remove(value) == nil { set.insert(value) } }
     private func group(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {

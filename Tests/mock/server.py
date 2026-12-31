@@ -1,5 +1,5 @@
 """A small stand-in for an Xtream panel, used only by the automated tests."""
-import base64, calendar, colorsys, json, os, struct, sys, time, urllib.request, zlib
+import base64, calendar, colorsys, json, os, struct, sys, threading, time, urllib.request, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -19,6 +19,7 @@ BRANDS = [("##### BEIN SPORTS #####", 5)] + [(f"AR: beIN SPORTS {n} {q}", 5) for
     ("AR: beIN SPORTS NEWS HD", 5), ("AR: beIN MOVIES 1 HD", 5), ("AR: THMANYAH 1 FHD", 6), ("AR: THMANYAH 2 FHD", 6), ("AR: MBC ACTION HD", 6), ("AR: MBC 1 HD", 6),
     ("الجزيرة HD", 6), ("AR: MBC 3", 6), ("UK: Sky Sports Main Event FHD", 7), ("UK: Sky Sports Football HD", 7), ("UK: Sky News HD", 7), ("US: ESPN 2 HD", 7)]
 MATCH = {}
+LOCK = threading.Lock()
 def match():
     """Real Madrid's next real match, so the guide has something true to find. Channel 105 carries it."""
     if not MATCH:
@@ -32,6 +33,10 @@ def match():
                     MATCH.update(at=at, title=f"LaLiga: {names['home']} vs {names['away']}"); break
         except Exception as error: print("no match", error, flush=True)
     return MATCH
+
+def asked():
+    # Several requests can arrive together, and all of them must wait for the first answer.
+    with LOCK: return match()
 
 def png(seed, w=200, h=300):
     a = colorsys.hsv_to_rgb((0.52 + (seed * 0.037) % 0.3), 0.75, 0.95); b = colorsys.hsv_to_rgb(0.68, 0.7, 0.18)
@@ -84,7 +89,7 @@ def api(q):
     if a == "get_short_epg": return {"epg_listings": epg()["epg_listings"][2:2 + int(q.get("limit", 4))]}
     if a == "get_simple_data_table":
         out = epg()
-        if int(q["stream_id"]) in (104, 105, 106) and match().get("title"):
+        if int(q["stream_id"]) in (104, 105, 106) and asked().get("title"):
             out["epg_listings"].append({"id": "m", "title": b64(MATCH["title"]), "description": "", "start": "", "end": "", "start_timestamp": str(MATCH["at"] - 900), "stop_timestamp": str(MATCH["at"] + 7200), "has_archive": 0})
         return out
     return []

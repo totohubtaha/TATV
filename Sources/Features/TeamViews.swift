@@ -196,20 +196,25 @@ struct CarrierList: View {
                     LazyHStack(spacing: 10) {
                         ForEach(usual) { carrier in
                             Button { play(carrier.entry, (found ?? []).map(\.entry), app, player) } label: {
-                                VStack(spacing: 6) { ChannelLogo(link: carrier.entry.logo, size: 54); Text(carrier.entry.title).font(.ta(.caption2, .semibold)).lineLimit(1).frame(width: 82) }.contentShape(Rectangle())
+                                VStack(spacing: 6) { ChannelLogo(link: carrier.entry.logo, size: 54); Text(carrier.entry.title).font(.ta(.caption2, .semibold)).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true).minimumScaleFactor(0.8).frame(width: 84) }.contentShape(Rectangle())
                             }
                             .buttonStyle(PressStyle()).accessibilityElement(children: .combine)
                         }
                     }
                 }
-                .frame(height: 82)
+                .frame(height: 100)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: "\(match.id)|\(app.live.revision)") {
             guard !app.live.snapshot.items.isEmpty else { return }
-            let made = await CarrierFinder.find(match, app: app)
-            if !Task.isCancelled { withAnimation(.smooth) { found = made } }
+            // Panels fill in their guides as a match comes closer, so an open page looks again.
+            while !Task.isCancelled {
+                let made = await CarrierFinder.find(match, app: app)
+                if Task.isCancelled { return }
+                withAnimation(.smooth) { found = made }
+                try? await Task.sleep(for: .seconds(1860))
+            }
         }
     }
 }
