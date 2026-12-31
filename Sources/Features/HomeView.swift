@@ -110,7 +110,6 @@ struct HomeView: View {
     @ViewBuilder private var everything: some View {
         SportShelf { withAnimation(.smooth) { section = .matches } }.id("rows")
         if !app.continueWatching.isEmpty { continueRow(app.continueWatching) }
-        NetworkShelf()
         movieShelf(L("أحدث الأفلام", "New movies"), latestMovies)
         showShelf(L("أحدث المسلسلات", "New series"), latestShows)
         channelRow(L("قنواتك المفضلة", "Favourite channels"), app.user.channels.compactMap { app.live.snapshot.byID[$0] })
