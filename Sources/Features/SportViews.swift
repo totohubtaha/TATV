@@ -169,14 +169,16 @@ struct MatchPoster: View {
     private var store: FootballStore { .shared }
     var body: some View {
         GeometryReader { geo in
-            let size = CGSize(width: geo.size.width * 0.62, height: geo.size.height * 0.76)
+            let size = CGSize(width: geo.size.width * 0.62, height: geo.size.height * 0.64), top = geo.size.height * 0.14
             // The first team stands where reading starts.
             let left = arabic ? match.away : match.home, right = arabic ? match.home : match.away
             ZStack(alignment: .topLeading) {
                 Color.black
+                // Lowered, so the buttons at the top never cover a face.
                 half(left, size).mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
+                    .offset(y: top)
                 half(right, size).mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .trailing, endPoint: .leading))
-                    .offset(x: geo.size.width - size.width)
+                    .offset(x: geo.size.width - size.width, y: top)
                 // A black veil over everything, heavier towards the edges, so bright stadium pictures stay calm.
                 Color.black.opacity(0.32)
                 LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .clear, location: 0.42), .init(color: .clear, location: 0.58), .init(color: .black.opacity(0.6), location: 1)], startPoint: .leading, endPoint: .trailing)
@@ -201,6 +203,7 @@ struct MatchPoster: View {
             LinearGradient(colors: [colour.opacity(0.22), .clear], startPoint: .top, endPoint: .center).blendMode(.softLight)
         }
         .frame(width: size.width, height: size.height).clipped()
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2)], startPoint: .top, endPoint: .bottom))
         .animation(.smooth(duration: 0.5), value: store.photo(team))
     }
 }
@@ -214,7 +217,7 @@ private struct PlayerCut: View {
         ZStack(alignment: .topLeading) {
             Color.black
             if let image {
-                let zoom = min(max(0.3 / photo.face, 1), 1.6), h = size.height * zoom, w = h * image.size.width / image.size.height
+                let zoom = min(max(0.3 / photo.face, 0.82), 1.6), h = size.height * zoom, w = h * image.size.width / image.size.height
                 Image(uiImage: image).resizable().frame(width: w, height: h).saturation(0.78).contrast(1.06)
                     .offset(x: min(0, max(size.width - w, size.width * 0.5 - photo.x * w)), y: min(0, max(size.height - h, size.height * 0.36 - photo.y * h)))
                     .transition(.opacity)
