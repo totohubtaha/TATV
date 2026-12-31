@@ -255,8 +255,22 @@ final class Recorder: NSObject {
     /// One second of silence as a WAV file.
     private static let quiet: Data = {
         func le<T: FixedWidthInteger>(_ v: T) -> Data { withUnsafeBytes(of: v.littleEndian) { Data($0) } }
-        let rate: UInt32 = 8000, size = rate * 2
-        return Data("RIFF".utf8) + le(size + 36) + Data("WAVEfmt ".utf8) + le(UInt32(16)) + le(UInt16(1)) + le(UInt16(1)) + le(rate) + le(rate * 2) + le(UInt16(2)) + le(UInt16(16)) + Data("data".utf8) + le(size) + Data(count: Int(size))
+        let rate: UInt32 = 8000
+        let size: UInt32 = rate * 2
+        var wav = Data("RIFF".utf8)
+        wav += le(size + 36)
+        wav += Data("WAVEfmt ".utf8)
+        wav += le(UInt32(16))
+        wav += le(UInt16(1))
+        wav += le(UInt16(1))
+        wav += le(rate)
+        wav += le(size)
+        wav += le(UInt16(2))
+        wav += le(UInt16(16))
+        wav += Data("data".utf8)
+        wav += le(size)
+        wav += Data(count: Int(size))
+        return wav
     }()
 
     private func announce(_ entry: Recording) {
