@@ -171,7 +171,7 @@ struct HomeView: View {
                     ForEach(channels) { channel in
                         Button { player.play(channel.playItem, queue: channels.map(\.playItem), app: app) } label: {
                             VStack(spacing: 6) {
-                                ChannelLogo(name: channel.name, link: channel.logo, size: 74)
+                                ChannelLogo(link: channel.logo, size: 74)
                                 Text(channel.name).font(.ta(.caption)).foregroundStyle(TA.text).lineLimit(1).frame(width: 78)
                             }
                         }

@@ -5,4 +5,3 @@
 
 لا توجد أي بيانات حسابات داخل المشروع. `Tests/mock` سيرفر وهمي للاختبار فقط.
 يستخدم [VLCKit](https://code.videolan.org/videolan/VLCKit) برخصة LGPL 2.1.
-شعارات القنوات تُحمّل عند العرض من مجموعة [tv-logo/tv-logos](https://github.com/tv-logo/tv-logos)، وهي علامات تجارية لأصحابها. المشروع يحوي قائمة أسماء الملفات فقط.

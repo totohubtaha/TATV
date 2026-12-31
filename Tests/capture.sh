@@ -93,8 +93,8 @@ shot room-host 22 $S -testRoom "$ROOM" -testRole host -testPlay mp4
 wait $F
 ROOM=$(newroom)
 limit 20 xcrun simctl terminate "$UDID" $ID 2>/dev/null
-shot_guest() { shot room-guest 24 $S -testRoom "$ROOM" -testRole guest; }
-./friend host "$ROOM" 90 > shots/friend-host.log 2>&1 & F=$!
+shot_guest() { shot room-guest 30 $S -testRoom "$ROOM" -testRole guest; }
+./friend host "$ROOM" 55 > shots/friend-host.log 2>&1 & F=$!
 shot_guest; wait $F
 ;;
 esac

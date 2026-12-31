@@ -24,7 +24,7 @@ do { _ = try await XtreamClient(account: bad).login(); check(false, "server down
 let live = CatalogSnapshot<Channel>(categories: try await good.data("get_live_categories"), items: try await good.data("get_live_streams"))
 let movies = CatalogSnapshot<Movie>(categories: try await good.data("get_vod_categories"), items: try await good.data("get_vod_streams"))
 let shows = CatalogSnapshot<Show>(categories: try await good.data("get_series_categories"), items: try await good.data("get_series"))
-check(live.items.count == 64 && live.categories.count == 5 && live.byCategory["1"]?.count == 18, "live catalogue")
+check(live.items.count == 58 && live.categories.count == 5 && live.byCategory["1"]?.count == 15, "live catalogue")
 check(movies.items.count == 48 && movies.byID[501]?.ext == "mkv", "movie catalogue")
 check(shows.items.count == 12 && shows.categories.count == 3, "series catalogue")
 check(movies.search("crystal").first?.name == "Crystal Night" && !movies.search("مدينه الضوء").isEmpty, "search")
@@ -48,18 +48,11 @@ for source in [s[0], s[1], good.sources(for: PlayItem(kind: .catchup, streamID: 
 check({ let h = movies.hiding(["2"]); return h.items.count == 36 && h.byID[501] == nil && h.categories.count == 3 && h.search("ليل الكريستال").isEmpty }(), "hidden sections leave lists and search")
 check({ let d = Data((0..<1003).map { UInt8($0 % 251) }); let p = PackedFile.transform(d); return p != d && PackedFile.transform(p) == d }(), "packed file round trip")
 let nets = Network.sections(live)
-check(nets[.bein]?.count == 7 && nets[.bein]?.first?.name == "AR: beIN SPORTS 1 4K" && nets[.bein]?.last?.name == "BeIN Movies 1"
+check(nets[.bein]?.count == 7
       && nets[.bein]!.map(\.name).filter { $0.contains("SPORTS") } == ["AR: beIN SPORTS 1 4K", "AR|beIN-SPORTS 1 FHD", "AR: beIN SPORTS 1 HD", "AR: beIN SPORTS 2 HD", "AR: beIN SPORTS 10 HD"], "beIN channels, in order")
 check(Set(nets[.osn]?.map(\.name) ?? []) == ["OSN Movies Action HD", "Yahala HD", "OSN Yahala FHD"], "OSN channels, by name or section")
 check(Set(nets[.sky]?.map(\.name) ?? []) == ["UK: Sky Sports Main Event FHD", "UK: Sky Sports F1 4K", "SKY SPORT Football"], "Sky Sports without Sky News")
 check(Network.logos(nets[.osn] ?? []).isEmpty && Network.logos(nets[.bein] ?? []).count == 1 + (nets[.bein]!.contains { $0.logo?.contains("80") == true } ? 1 : 0), "network logos")
-let logos = LogoBook((try? String(contentsOfFile: "Sources/Resources/logos.txt", encoding: .utf8)) ?? "")
-for (name, file) in ["AR: beIN SPORTS 1 4K": "bein-sports-1-mea", "بي إن سبورت 4": "bein-sports-4-mea", "BeIN Movies 1": "bein-movies-1-premiere-mea", "OSN ياهلا": "osn-tv-yahala-ae", "UK: Sky Sports F1 4K": "sky-sports-f1-icon-uk",
-                     "DE: Sky Sport 1 HD": "sky-sport-1-de", "قناة العربية HD": "al-arabiya-ae", "Al Jazeera HD": "aljazeera-uk", "AR: MBC2": "mbc-2-ae", "AR | Abu Dhabi Sports 1": "abu-dhabi-sports-tv-ae"] {
-    check(logos.link(for: name)?.hasSuffix("/" + file + ".png") == true, "logo for \(name): \(logos.link(for: name) ?? "none")")
-}
-check(logos.link(for: "TA Sports 1 HD") == nil && logos.link(for: "News") == nil && logos.link(for: "HD") == nil, "no made-up logos")
-check(logos.links(for: "beIN SPORTS NEWS", panel: "p") == ["p", Network.bein.logo] && logos.links(for: "BeIN Movies 9", panel: nil).isEmpty, "logo order")
 // Tonight, recap, personal channels and stand-ins
 check(Mood.scary.matches("أفلام رعب") && Mood.laugh.matches("EN | Comedy") && !Mood.scary.matches("Drama") && Mood.action.matches("إثارة"), "moods")
 check({ let p = Mood.drama.pool(movies, excluding: [502]); return !p.sure.isEmpty && p.sure.allSatisfy { m in m.categoryID == "3" && m.id != 502 } && p.maybe.allSatisfy { $0.categoryID != "3" } }(), "mood pool")

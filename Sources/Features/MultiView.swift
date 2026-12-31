@@ -205,7 +205,7 @@ private struct ChannelPicker: View {
             List {
                 ForEach(found.filter { !taken.contains($0.id) }) { channel in
                     Button { pick(channel); dismiss() } label: {
-                        HStack(spacing: 12) { ChannelLogo(name: channel.name, link: channel.logo, size: 44); Text(channel.name).lineLimit(1); Spacer(); Image(systemName: "plus.circle.fill").foregroundStyle(TA.accent) }.contentShape(Rectangle())
+                        HStack(spacing: 12) { ChannelLogo(link: channel.logo, size: 44); Text(channel.name).lineLimit(1); Spacer(); Image(systemName: "plus.circle.fill").foregroundStyle(TA.accent) }.contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

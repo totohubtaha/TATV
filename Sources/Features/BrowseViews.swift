@@ -96,7 +96,7 @@ struct ChannelRow: View {
         HStack(spacing: 0) {
             Button(action: play) {
                 HStack(spacing: 13) {
-                    ChannelLogo(name: channel.name, link: channel.logo)
+                    ChannelLogo(link: channel.logo)
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 6) {
                             Text(channel.name).font(.ta(.callout, .semibold)).foregroundStyle(active ? TA.accent : TA.text).lineLimit(1)
