@@ -118,8 +118,8 @@ private struct CardPicture: View {
         ZStack {
             ClubColours(match: match)
             if let photo {
-                Color.clear.overlay { RemoteImage(link: photo.url, maxPixel: 1296) }.clipped()
-                LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.4), .black.opacity(0.88)], startPoint: .top, endPoint: .bottom)
+                Color.clear.overlay { RemoteImage(link: photo.url, maxPixel: 1296).saturation(0.78) }.clipped()
+                LinearGradient(colors: [.black.opacity(0.45), .black.opacity(0.5), .black.opacity(0.92)], startPoint: .top, endPoint: .bottom)
             }
         }
         .contentShape(Rectangle())
@@ -177,7 +177,10 @@ struct MatchPoster: View {
                 half(left, size).mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
                 half(right, size).mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .trailing, endPoint: .leading))
                     .offset(x: geo.size.width - size.width)
-                LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.2), .init(color: .clear, location: 0.36), .init(color: .black.opacity(0.8), location: 0.62), .init(color: .black, location: 0.76)], startPoint: .top, endPoint: .bottom)
+                // A black veil over everything, heavier towards the edges, so bright stadium pictures stay calm.
+                Color.black.opacity(0.32)
+                LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .clear, location: 0.42), .init(color: .clear, location: 0.58), .init(color: .black.opacity(0.6), location: 1)], startPoint: .leading, endPoint: .trailing)
+                LinearGradient(stops: [.init(color: .black.opacity(0.8), location: 0), .init(color: .black.opacity(0.1), location: 0.22), .init(color: .black.opacity(0.1), location: 0.32), .init(color: .black.opacity(0.85), location: 0.58), .init(color: .black, location: 0.74)], startPoint: .top, endPoint: .bottom)
             }
         }
         .environment(\.layoutDirection, .leftToRight)
@@ -212,7 +215,7 @@ private struct PlayerCut: View {
             Color.black
             if let image {
                 let zoom = min(max(0.3 / photo.face, 1), 1.6), h = size.height * zoom, w = h * image.size.width / image.size.height
-                Image(uiImage: image).resizable().frame(width: w, height: h).saturation(0.9).contrast(1.08)
+                Image(uiImage: image).resizable().frame(width: w, height: h).saturation(0.78).contrast(1.06)
                     .offset(x: min(0, max(size.width - w, size.width * 0.5 - photo.x * w)), y: min(0, max(size.height - h, size.height * 0.36 - photo.y * h)))
                     .transition(.opacity)
             }
