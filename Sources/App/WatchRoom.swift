@@ -294,8 +294,7 @@ final class WatchRoom {
             player.seek(to: state.position + (state.playing ? 0.4 : 0))
         }
         if state.playing, player.phase == .paused || player.phase == .ended && state.position < player.duration - 5 { player.resume() }
-        // A guest who joins while the host is paused still needs a first picture.
-        if !state.playing, player.isPlaying, player.hasPicture { player.pause() }
+        if !state.playing, player.isPlaying { player.pause() }
     }
 
     private func match(_ item: PlayItem, same: Bool, app: AppModel) async -> PlayItem? {

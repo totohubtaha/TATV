@@ -184,13 +184,6 @@ struct PlayerControls: View {
                     }
                 }
             }
-            if player.item?.kind == .episode, player.item?.showID != nil, !player.followsHost {
-                Menu(L("تخطي المقدمة", "Skip intro"), systemImage: "forward.end") {
-                    Button(L("المقدمة تبدأ هنا", "Intro starts here")) { player.markIntro(end: false) }
-                    Button(L("المقدمة تنتهي هنا", "Intro ends here")) { player.markIntro(end: true) }
-                    if player.hasIntro { Button(L("حذف التحديد", "Clear marks"), role: .destructive) { player.clearIntro() } }
-                }
-            }
             let audio = player.engine?.audioTracks ?? [], text = player.engine?.textTracks ?? []
             if audio.count > 1 {
                 Menu(L("الصوت", "Audio"), systemImage: "speaker.wave.2") {
@@ -301,17 +294,6 @@ struct PlayerControls: View {
     // MARK: Gestures
 
     @ViewBuilder private var hints: some View {
-        if player.introEnd != nil, !player.followsHost {
-            Button { player.skipIntro() } label: {
-                Label(L("تخطي المقدمة", "Skip intro"), systemImage: "forward.end.fill").font(.ta(.headline)).padding(.horizontal, 20).frame(height: 50).glass(Capsule(), interactive: true).contentShape(Capsule())
-            }
-            .buttonStyle(.plain).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-            .padding(.trailing, max(insets.trailing, 18)).padding(.bottom, max(insets.bottom, 18) + 72).transition(.opacity)
-        }
-        if let notice = player.notice {
-            Text(notice).font(.ta(.subheadline)).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 11).glassCard(22)
-                .frame(maxWidth: 360).frame(maxHeight: .infinity, alignment: .top).padding(.horizontal, 20).padding(.top, max(insets.top, 16) + 60).allowsHitTesting(false).transition(.opacity)
-        }
         if let level {
             HStack(spacing: 12) {
                 Image(systemName: level.icon)

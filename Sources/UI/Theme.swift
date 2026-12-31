@@ -41,11 +41,9 @@ extension View {
     /// A sheet shorter than the screen is drawn by the system in Liquid Glass on iOS 26, as long as nothing covers its background.
     @ViewBuilder
     func glassSheet() -> some View {
-        let sheet = presentationDetents([.fraction(0.9), .large]).presentationDragIndicator(.visible).readingDirection()
+        let sheet = presentationDetents([.fraction(0.9), .large]).presentationDragIndicator(.visible)
         if #available(iOS 26.0, *) { sheet } else { sheet.presentationBackground(.ultraThinMaterial) }
     }
-    /// Sheets don't reliably take the direction from the view that opened them.
-    func readingDirection() -> some View { environment(\.layoutDirection, AppLanguage.current == .arabic ? .rightToLeft : .leftToRight) }
     func glassForm() -> some View { scrollContentBackground(.hidden) }
 }
 

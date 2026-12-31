@@ -24,7 +24,7 @@ do { _ = try await XtreamClient(account: bad).login(); check(false, "server down
 let live = CatalogSnapshot<Channel>(categories: try await good.data("get_live_categories"), items: try await good.data("get_live_streams"))
 let movies = CatalogSnapshot<Movie>(categories: try await good.data("get_vod_categories"), items: try await good.data("get_vod_streams"))
 let shows = CatalogSnapshot<Show>(categories: try await good.data("get_series_categories"), items: try await good.data("get_series"))
-check(live.items.count == 58 && live.categories.count == 5 && live.byCategory["1"]?.count == 15, "live catalogue")
+check(live.items.count == 40 && live.categories.count == 4 && live.byCategory["1"]?.count == 10, "live catalogue")
 check(movies.items.count == 48 && movies.byID[501]?.ext == "mkv", "movie catalogue")
 check(shows.items.count == 12 && shows.categories.count == 3, "series catalogue")
 check(movies.search("crystal").first?.name == "Crystal Night" && !movies.search("مدينه الضوء").isEmpty, "search")
@@ -47,30 +47,6 @@ for source in [s[0], s[1], good.sources(for: PlayItem(kind: .catchup, streamID: 
 }
 check({ let h = movies.hiding(["2"]); return h.items.count == 36 && h.byID[501] == nil && h.categories.count == 3 && h.search("ليل الكريستال").isEmpty }(), "hidden sections leave lists and search")
 check({ let d = Data((0..<1003).map { UInt8($0 % 251) }); let p = PackedFile.transform(d); return p != d && PackedFile.transform(p) == d }(), "packed file round trip")
-let nets = Network.sections(live)
-check(nets[.bein]?.count == 7
-      && nets[.bein]!.map(\.name).filter { $0.contains("SPORTS") } == ["AR: beIN SPORTS 1 4K", "AR|beIN-SPORTS 1 FHD", "AR: beIN SPORTS 1 HD", "AR: beIN SPORTS 2 HD", "AR: beIN SPORTS 10 HD"], "beIN channels, in order")
-check(Set(nets[.osn]?.map(\.name) ?? []) == ["OSN Movies Action HD", "Yahala HD", "OSN Yahala FHD"], "OSN channels, by name or section")
-check(Set(nets[.sky]?.map(\.name) ?? []) == ["UK: Sky Sports Main Event FHD", "UK: Sky Sports F1 4K", "SKY SPORT Football"], "Sky Sports without Sky News")
-check(Network.logos(nets[.osn] ?? []).isEmpty && Network.logos(nets[.bein] ?? []).count == 1 + (nets[.bein]!.contains { $0.logo?.contains("80") == true } ? 1 : 0), "network logos")
-// Tonight, recap, personal channels and stand-ins
-check(Mood.scary.matches("أفلام رعب") && Mood.laugh.matches("EN | Comedy") && !Mood.scary.matches("Drama") && Mood.action.matches("إثارة"), "moods")
-check({ let p = Mood.drama.pool(movies, excluding: [502]); return !p.sure.isEmpty && p.sure.allSatisfy { m in m.categoryID == "3" && m.id != 502 } && p.maybe.allSatisfy { $0.categoryID != "3" } }(), "mood pool")
-check(Evening.short.fits(80 * 60) == true && Evening.long.fits(80 * 60) == false && Evening.normal.fits(0) == nil, "evening length")
-var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
-let noon = Date(timeIntervalSince1970: 1_798_545_600) // 2026-12-29 12:00
-var stats = WatchStats()
-for back in [1, 2, 3, 5] { stats.add(600, title: "A", sport: false, at: noon.addingTimeInterval(Double(-back) * 86400), calendar: utc) }
-check(stats.streak(now: noon, calendar: utc) == 3, "streak survives a day that isn't over")
-stats.add(600, title: "B", sport: true, at: noon.addingTimeInterval(-10 * 3600), calendar: utc)
-check(stats.streak(now: noon, calendar: utc) == 4 && stats.late == 600 && stats.sport == 600 && stats.total == 3000 && stats.top(1).first?.title == "A", "recap totals")
-check(stats.week(ending: noon, calendar: utc).map(\.watched) == [false, true, false, true, true, true, true], "recap week")
-check(Badge.loyal.progress(stats, streak: 7) == 1 && Badge.legend.progress(stats, streak: 0) < 0.01, "badges")
-func ep(_ n: Int) -> PlayItem { PlayItem(kind: .episode, streamID: n, title: "\(n)") }
-check(MyChannel.lineup([[ep(1), ep(2), ep(3)], [ep(10)], [ep(20), ep(1)]]).map(\.streamID) == [1, 10, 20, 2, 3], "personal channel line-up")
-check(IntroMark(start: 10, end: 70).contains(30) && !IntroMark(start: 10, end: 70).contains(69) && !IntroMark(start: 10, end: 0).contains(20), "intro marks")
-check(ChannelTwin.find(116, tried: [116], in: live)?.id == 117 && ChannelTwin.find(117, tried: [116, 117], in: live) == nil, "stand-in channel")
-check(ChannelTwin.find(103, tried: [103], in: live)?.id == 104 && ChannelTwin.find(102, tried: [102], in: live) == nil, "stand-in prefers quality")
 // Watch rooms
 var wire = MQTT.publish("a/b", Data(repeating: 7, count: 300)) + Data([0x20, 2, 0, 0]) + Data([0x90, 3, 0, 1, 0])
 let tail = wire.suffix(3); wire.removeLast(3)

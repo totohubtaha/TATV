@@ -119,10 +119,6 @@ struct MainTabs: View {
 enum TestHooks {
     static func page(_ app: AppModel) -> AnyView? {
         switch UserDefaults.standard.string(forKey: "testOpen") {
-        case "night": AnyView(NavigationStack { NightView(demo: true).mediaDestinations() })
-        case "recap": AnyView(NavigationStack { RecapView() })
-        case "mine": AnyView(NavigationStack { MyChannelsView() })
-        case "bein": AnyView(NavigationStack { NetworkView(network: .bein) })
         case "themes": AnyView(NavigationStack { ThemePicker() })
         case "movie": app.movies.snapshot.items.first.map { m in AnyView(NavigationStack { MovieDetail(movie: m) }) }
         case "settings": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { SettingsView() })
@@ -157,30 +153,12 @@ enum TestHooks {
         NSLog("TEST profiles apart=%d back=%d saved=%d", apart ? 1 : 0, back ? 1 : 0, saved ? 1 : 0)
         app.choosing = true
     }
-    /// A personal channel must move on by itself, and watch time must be counted.
-    private static func fun(_ app: AppModel, _ player: PlayerSession) async {
-        for _ in 0..<40 where app.shows.state != .ready { try? await Task.sleep(for: .milliseconds(250)) }
-        app.storeMine(MyChannel(name: "كوميديا الليل", symbol: 7, shows: app.shows.snapshot.items.prefix(3).map(\.id), movies: app.movies.snapshot.items.prefix(4).map(\.id)))
-        app.storeMine(MyChannel(name: "أطفال الجمعة", symbol: 5, shows: app.shows.snapshot.items.suffix(2).map(\.id), shuffled: false))
-        let queue = await app.lineup(app.user.mine[0])
-        guard let first = queue.first else { NSLog("TEST fun empty lineup"); return }
-        player.play(first, queue: queue, app: app, continuous: true)
-        for _ in 0..<75 where player.index == 0 { try? await Task.sleep(for: .seconds(1)) }
-        for _ in 0..<15 where !player.isPlaying { try? await Task.sleep(for: .seconds(1)) }
-        NSLog("TEST fun queue=%d moved=%d counted=%d finished=%d", queue.count, player.index == 1 && player.isPlaying ? 1 : 0, app.user.stats.total > 8 ? 1 : 0, app.user.stats.finished.count)
-        player.close()
-        // Something to look at in the recap screenshot.
-        for (title, minutes) in [("ليل الكريستال", 58), ("TA Sports 1 HD", 55), ("حارة القمر", 47), ("Glass Garden", 33)] {
-            for _ in 0..<4 { app.addWatch(Double(minutes) * 60, PlayItem(kind: .movie, streamID: 1, title: title)) }
-        }
-    }
     static func run(app: AppModel, player: PlayerSession, room: WatchRoom) async {
         let d = UserDefaults.standard
         guard let server = d.string(forKey: "testServer") else { return }
         do { try await app.signIn(name: "Demo", address: server, username: "demo", password: "p@ss/1") } catch { print("TEST login failed", error); return }
         for _ in 0..<40 where app.movies.state != .ready || app.live.state != .ready { try? await Task.sleep(for: .milliseconds(250)) }
         NSLog("TEST live=%@ movies=%@ shows=%@", "\(app.live.state)", "\(app.movies.state)", "\(app.shows.state)")
-        if d.bool(forKey: "testFun") { await fun(app, player); return }
         if d.bool(forKey: "testProfiles") { await profiles(app); return }
         room.attach(app: app, player: player)
         if let code = d.string(forKey: "testRoom") {
@@ -208,7 +186,6 @@ enum TestHooks {
         }
         switch d.string(forKey: "testPlay") {
         case "live": if let c = app.live.snapshot.items.first { player.play(c.playItem, queue: app.live.snapshot.items.map(\.playItem), app: app) }
-        case "twin": if let c = app.live.snapshot.items.first(where: { $0.name == "Crystal One FHD" }) { player.play(c.playItem, app: app) }
         case "mp4", "mkv":
             if let m = app.movies.snapshot.items.first(where: { $0.ext == d.string(forKey: "testPlay") }) { player.play(m.playItem(), app: app) }
         default: return
