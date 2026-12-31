@@ -132,6 +132,7 @@ struct ChannelLogo: View {
     let name: String
     let link: String?
     var size: CGFloat = 56
+    var width: CGFloat?
     @State private var image: UIImage?
     var body: some View {
         ZStack {
@@ -140,7 +141,7 @@ struct ChannelLogo: View {
             }
         }
             .padding(size * 0.13)
-            .frame(width: size, height: size)
+            .frame(width: width ?? size, height: size)
             .background(LinearGradient(colors: [.white.opacity(0.09), .white.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
             .background(TA.raised)
             .accessibilityHidden(true)

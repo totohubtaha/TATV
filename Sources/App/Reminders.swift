@@ -44,6 +44,29 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         } catch {}
     }
 
+    static func id(_ match: Match) -> String { "match-\(match.id)" }
+    /// Ten minutes before kick-off.
+    func toggle(_ match: Match) async {
+        let center = UNUserNotificationCenter.current(), id = Self.id(match)
+        if scheduled.contains(id) {
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+            scheduled.remove(id)
+            return
+        }
+        guard match.date > .now, (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { denied = match.date > .now; return }
+        denied = false
+        let arabic = AppLanguage.current == .arabic, soon = match.date.timeIntervalSinceNow > 605
+        let content = UNMutableNotificationContent()
+        content.title = "\(match.home.title(arabic: arabic)) × \(match.away.title(arabic: arabic))"
+        content.body = soon ? L("تبدأ المباراة بعد 10 دقائق", "Kick-off in 10 minutes") : L("تبدأ المباراة الآن", "Kicking off now")
+        content.sound = .default
+        let wait = max(match.date.timeIntervalSinceNow - (soon ? 600 : 0), 1)
+        do {
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)))
+            scheduled.insert(id)
+        } catch {}
+    }
+
     nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound] }
     nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard let text = response.notification.request.content.userInfo["item"] as? String, let data = Data(base64Encoded: text),

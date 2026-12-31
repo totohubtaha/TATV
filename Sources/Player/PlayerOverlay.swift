@@ -115,10 +115,6 @@ struct PlayerControls: View {
     @State private var speeding = false
     @State private var channels = false
     @State private var roomSheet = false
-    /// Ignores touches, for children and for sleeping with the phone in hand.
-    @State private var touchLocked = false
-    @State private var lockShown = false
-    @State private var unlocking = false
     @Environment(WatchRoom.self) private var room
     private enum DragMode { case brightness, volume, dismiss, ignore }
 
@@ -126,7 +122,7 @@ struct PlayerControls: View {
         GeometryReader { geo in
             ZStack {
                 gestures(geo.size)
-                if !touchLocked, visible || player.phase == .failed {
+                if visible || player.phase == .failed {
                     LinearGradient(colors: [.black.opacity(0.55), .clear, .clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
                     GlassGroup(spacing: 20) {
                         VStack(spacing: 0) {
@@ -141,7 +137,6 @@ struct PlayerControls: View {
                     if player.phase == .failed { failure } else if player.followsHost { hostNote.transition(.opacity) } else { center.transition(.opacity) }
                 } else if player.phase == .loading { ProgressView().controlSize(.large).tint(.white) }
                 hints
-                if touchLocked { touchLock }
             }
         }
         .foregroundStyle(.white)
@@ -161,7 +156,7 @@ struct PlayerControls: View {
             round("chevron.down", L("تصغير", "Minimise")) { player.presentation = .mini }
             VStack(alignment: .leading, spacing: 1) {
                 Text(player.item?.title ?? "").font(.ta(.headline)).lineLimit(1)
-                if let sub = subtitle { Text(sub).font(.ta(.caption)).foregroundStyle(.white.opacity(0.75)).lineLimit(1) }
+                if let sub = player.item?.subtitle, !sub.isEmpty { Text(sub).font(.ta(.caption)).foregroundStyle(.white.opacity(0.75)).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).shadow(radius: 6)
             HStack(spacing: 0) {
@@ -179,44 +174,8 @@ struct PlayerControls: View {
         }
     }
 
-    /// The item's own line, and when a film will be over.
-    private var subtitle: String? {
-        var parts = [player.item?.subtitle ?? ""]
-        if player.item?.isLive == false, player.duration > 60, player.position < player.duration {
-            let end = Date.now.addingTimeInterval((player.duration - player.position) / Double(max(player.rate, 0.25)))
-            let time = end.formatted(.dateTime.hour().minute().locale(AppLanguage.current.locale))
-            parts.append(L("يخلص \(time)", "Ends \(time)"))
-        }
-        let text = parts.filter { !$0.isEmpty }.joined(separator: " · ")
-        return text.isEmpty ? nil : text
-    }
-
-    /// Covers the player. A tap shows the lock, and holding it opens it.
-    private var touchLock: some View {
-        ZStack(alignment: .bottom) {
-            Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { showLock() }
-            if lockShown {
-                Label(L("اضغط مطولًا للفتح", "Hold to unlock"), systemImage: unlocking ? "lock.open.fill" : "lock.fill").font(.ta(.headline)).contentTransition(.symbolEffect(.replace))
-                    .padding(.horizontal, 24).frame(height: 56).glass(Capsule(), tint: unlocking ? TA.accent.opacity(0.6) : nil, interactive: true).contentShape(Capsule())
-                    .onLongPressGesture(minimumDuration: 0.8, perform: { touchLocked = false; unlocking = false; visible = true; scheduleHide() }, onPressingChanged: { unlocking = $0; if $0 { hintTask?.cancel() } else { showLock() } })
-                    .accessibilityAddTraits(.isButton).accessibilityAction { touchLocked = false; visible = true; scheduleHide() }
-                    .padding(.bottom, max(insets.bottom, 18) + 30).transition(.opacity)
-            }
-        }
-        .animation(.smooth(duration: 0.2), value: lockShown).animation(.smooth(duration: 0.3), value: unlocking)
-        .sensoryFeedback(.impact, trigger: touchLocked)
-        .onAppear { showLock() }
-    }
-    private func showLock() {
-        lockShown = true
-        hintTask?.cancel()
-        hintTask = Task { try? await Task.sleep(for: .seconds(3)); if !Task.isCancelled { lockShown = false } }
-    }
-
     private var more: some View {
         Menu {
-            Button(L("قفل اللمس", "Lock touch"), systemImage: "lock") { visible = false; touchLocked = true }
-            if player.item?.isLive == false { Button(L("احفظ هذه اللحظة", "Save this moment"), systemImage: "bookmark") { player.saveMoment() } }
             if room.active { Button(L("إدارة الغرفة", "Manage room"), systemImage: "person.2") { roomSheet = true } }
             if player.item?.isLive == false, !player.followsHost {
                 Menu(L("السرعة", "Speed"), systemImage: "gauge.with.needle") {
@@ -247,7 +206,6 @@ struct PlayerControls: View {
             Toggle(L("ملء الشاشة", "Fill screen"), systemImage: "arrow.up.left.and.arrow.down.right", isOn: Binding(get: { player.fill }, set: { player.fill = $0 }))
             Menu(L("مؤقت النوم", "Sleep timer"), systemImage: "moon") {
                 ForEach([15, 30, 60, 90], id: \.self) { m in Button(L("بعد \(m) دقيقة", "In \(m) minutes")) { player.setSleep(minutes: m) } }
-                if player.item?.isLive == false { Toggle(L("لما يخلص هذا", "When this ends"), isOn: Binding(get: { player.sleepsAtEnd }, set: { $0 ? player.setSleepAtEnd() : player.setSleep(minutes: nil) })) }
                 if player.sleepAt != nil { Button(L("إلغاء المؤقت", "Cancel timer"), role: .destructive) { player.setSleep(minutes: nil) } }
             }
             Divider()
@@ -296,7 +254,6 @@ struct PlayerControls: View {
                 }
                 .padding(.horizontal, 16).frame(height: 46).glass(Capsule())
                 Spacer()
-                if let last = player.lastChannel, !player.followsHost { round("arrow.left.arrow.right", L("ارجع إلى \(last.title)", "Back to \(last.title)")) { player.flip() } }
                 if player.queue.count > 1, !player.followsHost { round("list.bullet", L("القنوات", "Channels")) { channels = true } }
             } else {
                 HStack(spacing: 12) {

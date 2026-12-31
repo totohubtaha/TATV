@@ -91,7 +91,6 @@ final class VLCEngine: NSObject, PlayerEngine {
         window?.invalidatePlaybackState()
     }
     func setRate(_ rate: Float) { player.rate = rate }
-    func setVolume(_ volume: Float) { player.audio?.volume = Int32(volume * 100) }
 
     private func options(_ tracks: [VLCMediaPlayer.Track]) -> [TrackOption] {
         tracks.map { TrackOption(id: $0.trackId, name: $0.trackName, selected: $0.isSelected) }

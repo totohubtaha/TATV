@@ -60,10 +60,15 @@ for (name, file) in ["AR: beIN SPORTS 1 4K": "bein-sports-1-mea", "بي إن س�
 }
 check(logos.link(for: "TA Sports 1 HD") == nil && logos.link(for: "News") == nil && logos.link(for: "HD") == nil, "no made-up logos")
 check(logos.links(for: "beIN SPORTS NEWS", panel: "p") == ["p", Network.bein.logo] && logos.links(for: "BeIN Movies 9", panel: nil).isEmpty, "logo order")
-let round = GuessRound.deal(movies.items, excluding: Set(movies.items.dropLast(2).map(\.id)))
-check(round.map { r in r.options.count == 4 && Set(r.options.map(\.searchKey)).count == 4 && r.options.contains { $0.id == r.answer.id } && movies.items.suffix(2).contains { $0.id == r.answer.id } } == true, "a guessing round has four names")
-check(GuessRound.deal(Array(movies.items.prefix(3)), excluding: []) == nil && GuessRound.deal(movies.items, excluding: Set(movies.items.map(\.id))) == nil, "no round without enough films")
-check(GuessRound.points(left: 1) == 100 && GuessRound.points(left: 0) == 10 && GuessRound.points(left: -3) == 10, "guessing points")
+// Sorting, filtering and forgiving search
+func film(_ id: Int, _ name: String, _ rating: Double, _ added: Double, _ extra: [String: Any] = [:]) -> Movie { Movie(json: ["stream_id": id, "name": name, "rating": rating, "added": added].merging(extra) { $1 })! }
+let shelf = [film(1, "Dune (2021)", 8, 10), film(2, "2012", 5.8, 30), film(3, "Heat 1995 4K", 8.3, 20), film(4, "Blade Runner 2049 (2017)", 80, 5), film(5, "New One", 0, 40, ["year": "2026"]), film(6, "Old Show", 7, 1, ["releaseDate": "2008-01-20"])]
+check(shelf.map(\.year) == [2021, nil, 1995, 2017, 2026, 2008], "years: \(shelf.map(\.year))")
+check(shelf.arranged(ShelfOptions()).map(\.id) == [1, 2, 3, 4, 5, 6] && shelf.arranged(ShelfOptions(order: .newest)).map(\.id) == [5, 2, 3, 1, 4, 6] && shelf.arranged(ShelfOptions(order: .rating)).map(\.id) == [3, 1, 6, 2, 5, 4]
+      && shelf.arranged(ShelfOptions(order: .year)).map(\.id) == [5, 1, 4, 6, 3, 2] && shelf.arranged(ShelfOptions(order: .name)).first?.id == 2, "sort orders")
+check(shelf.arranged(ShelfOptions(era: .recent), now: 2026).map(\.id) == [5] && shelf.arranged(ShelfOptions(era: .tens)).map(\.id) == [4] && shelf.arranged(ShelfOptions(era: .older)).map(\.id) == [3, 6]
+      && shelf.arranged(ShelfOptions(rating: 8)).map(\.id) == [1, 3, 4] && shelf.arranged(ShelfOptions(unwatched: true), watched: [1, 2]).map(\.id) == [3, 4, 5, 6], "filters")
+check(movies.search("crystl nihgt").isEmpty && movies.searchClose("crystl nihgt").first?.name == "Crystal Night" && movies.searchClose("مدينه الظوء").first?.name == "مدينة الضوء" && movies.searchClose("zzzzqq").isEmpty && movies.searchClose("abc").isEmpty, "finds names with typing mistakes")
 // Tonight, recap, personal channels and stand-ins
 check(Mood.scary.matches("أفلام رعب") && Mood.laugh.matches("EN | Comedy") && !Mood.scary.matches("Drama") && Mood.action.matches("إثارة"), "moods")
 check({ let p = Mood.drama.pool(movies, excluding: [502]); return !p.sure.isEmpty && p.sure.allSatisfy { m in m.categoryID == "3" && m.id != 502 } && p.maybe.allSatisfy { $0.categoryID != "3" } }(), "mood pool")
@@ -82,6 +87,19 @@ check(MyChannel.lineup([[ep(1), ep(2), ep(3)], [ep(10)], [ep(20), ep(1)]]).map(\
 check(IntroMark(start: 10, end: 70).contains(30) && !IntroMark(start: 10, end: 70).contains(69) && !IntroMark(start: 10, end: 0).contains(20), "intro marks")
 check(ChannelTwin.find(116, tried: [116], in: live)?.id == 117 && ChannelTwin.find(117, tried: [116, 117], in: live) == nil, "stand-in channel")
 check(ChannelTwin.find(103, tried: [103], in: live)?.id == 104 && ChannelTwin.find(102, tried: [102], in: live) == nil, "stand-in prefers quality")
+// Football
+let game = """
+{"events":[{"id":"9","date":"2027-01-07T17:00Z","competitions":[{"venue":{"fullName":"King Fahd"},"status":{"displayClock":"63'","type":{"name":"STATUS_IN_PROGRESS","state":"in"}},"competitors":[{"homeAway":"away","score":"1","team":{"id":"2","displayName":"Al-Nassr","logo":"http://x/2.png"}},{"homeAway":"home","score":"2","team":{"id":"1","displayName":"Al Hilal","color":"1c31ce","logo":"http://x/1.png"}}]}]},
+{"id":"10","date":"2027-01-08T17:00Z","competitions":[{"status":{"type":{"name":"STATUS_SCHEDULED","state":"pre"}},"competitors":[{"homeAway":"home","team":{"id":"3","displayName":"Iraq","logo":"http://x/3.png"}},{"homeAway":"away","team":{"id":"4","displayName":"Oman","logo":"http://x/4.png"}}]}]},
+{"id":"11","date":"2027-01-08T17:00Z","competitions":[{"status":{"type":{"name":"STATUS_POSTPONED","state":"post"}},"competitors":[{"homeAway":"home","team":{"id":"5","displayName":"Group E Winner"}},{"homeAway":"away","team":{"id":"4","displayName":"Oman"}}]}]}]}
+"""
+let games = FootballFeed.matches(Data(game.utf8), league: "ksa.1")
+check(games.count == 2 && games[0].home.title(arabic: true) == "الهلال" && games[0].away.title(arabic: true) == "النصر" && games[0].homeScore == "2" && games[0].state == .live && games[0].clock == "63'", "match read with sides, score and Arabic names")
+check(games[1].state == .before && games[1].date == Date(timeIntervalSince1970: 1_799_427_600), "kick-off time in UTC")
+let before = Date(timeIntervalSince1970: 1_799_330_000)
+check(games.featured(teams: ["3"], leagues: ["ksa.1"], now: before)?.id == "10" && games.featured(teams: [], leagues: ["ksa.1"], now: before)?.id == "9" && games.featured(teams: [], leagues: [], now: before) == nil, "favourite team comes before favourite league")
+check(FootballFeed.months(from: noon, to: noon.addingTimeInterval(10 * 86400)) == ["202612", "202701"] && FootballFeed.months(from: noon, to: noon) == ["202612"], "months to read")
+check(MatchChannels.names(games[0], in: "الدوري السعودي: الهلال - النصر") && !MatchChannels.names(games[1], in: "الأخبار") && MatchChannels.isSport("beIN SPORTS 1") && !MatchChannels.isSport("MBC 1"), "channels for a match")
 // Widgets and links
 for link in [AppLink.play("live-12-"), .play("catchup-3-2026-12-29:20-00"), .page(.multi), .search] { check(AppLink(link.url) == link, "link \(link.url)") }
 check(AppLink(URL(string: "tatv://open/nothing")!) == nil && AppLink(URL(string: "https://play?id=1")!) == nil && AppLink(URL(string: "tatv://play")!) == nil, "bad links refused")

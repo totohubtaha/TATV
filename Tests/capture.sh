@@ -46,6 +46,11 @@ case $PART in
 screens)
 shot login 6
 shot home 16 $S -startTab home
+shot home-team 22 $S -startTab home -testTeams 1 -testScroll 1
+shot matches 14 $S -startSection matches
+shot films 14 $S -startSection movies
+shot teams 14 $S -testOpen teams
+shot account 9 $S -startTab account
 shot home-cinema 14 $S -startTab home -theme cinema
 shot settings 10 $S -testOpen settings
 shot editor 10 $S -testOpen editor
@@ -55,12 +60,13 @@ shot guide 12 $S -testOpen guide -theme emerald
 shot bein 12 $S -testOpen bein
 shot night 14 $S -testOpen night
 shot multi 14 $S -testOpen multi
-shot guess 13 $S -testOpen guess
-shot icons 8 $S -testOpen icons
 shot live 14 $S -startTab live
-shot movies 18 $S -startTab movies
-shot shows 14 $S -startTab shows
+shot movies 14 $S -testOpen movies
+shot shows 14 $S -testOpen shows
 shot search 8 $S -startTab search
+shot search-close 14 $S -startTab search -testSearch "crystl nihgt"
+shot sorted 14 $S -testOpen movies -testOrder rating
+shot sections 12 $S -testOpen movies -testSections 1
 shot english 18 $S -startTab home -language en
 # The typeface isn't in the repository, so its loader is checked with one of the Mac's own fonts.
 python3 Tests/pack_font.py "/System/Library/Fonts/Supplemental/Arial Unicode.ttf" "$PWD/shots/test.dat"
@@ -85,8 +91,6 @@ shot outside 24 $S -startTab home -testOutside 1
 limit 60 xcrun simctl launch "$UDID" com.apple.Preferences; sleep 5
 limit 30 xcrun simctl io "$UDID" screenshot shots/island.png
 shot widgets 10 $S -testOpen widgets
-shot extras 48 $S -testExtras 1
-shot moments 8 $S -testOpen moments
 ;;
 room)
 shot warm-up 8 $S # The first launch on a cold simulator is slow.
@@ -107,7 +111,8 @@ cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
 grep -hE "TEST|Fatal|error" shots/*.log | tail -260
 case $PART in
 screens)
-grep -hE "TEST (multi|night)" shots/*.log
+grep -hE "TEST (multi|night|football|team)" shots/*.log
+grep -qE "TEST football leagues=[1-9][0-9]* matches=[1-9][0-9]*" shots/home-team.log && grep -q "TEST team=" shots/home-team.log && echo "PASS real matches" || { echo "FAIL matches"; bad=1; }
 grep -q "TEST multi tiles=3 playing=3 audible=1" shots/multi.log && echo "PASS several channels at once" || { echo "FAIL multi"; bad=1; }
 grep -q "TEST night picks=3" shots/night.log && echo "PASS tonight" || { echo "FAIL tonight"; bad=1; }
 grep -qE "TEST font=Arial" shots/font.log && echo "PASS typeface loads" || { echo "FAIL typeface"; bad=1; }
@@ -115,8 +120,6 @@ grep -q "TEST profiles apart=1 back=1 saved=1" shots/profiles.log && echo "PASS 
 ;;
 playback)
 grep -qE "TEST item=Crystal One HD .* phase=playing" shots/play-twin.log && echo "PASS switches a dead channel" || { echo "FAIL twin"; bad=1; }
-grep -h "TEST extras" shots/extras.log
-grep -q "TEST extras flip=1 moments=1 slept=1 icons=1" shots/extras.log && echo "PASS flip, moments, sleep and icons" || { echo "FAIL extras"; bad=1; }
 ls "$APP/PlugIns"; grep -h "TEST" shots/outside.log
 grep -qE "TEST board watching=[1-9] channels=[1-9] pictures=[1-9] hidden=1" shots/outside.log && echo "PASS widget board" || { echo "FAIL widget board"; bad=1; }
 grep -q "TEST links play=1 page=1" shots/outside.log && echo "PASS links" || { echo "FAIL links"; bad=1; }

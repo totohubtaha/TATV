@@ -105,7 +105,6 @@ final class AppleEngine: NSObject, PlayerEngine, AVPictureInPictureControllerDel
         let slack = CMTime(seconds: 0.5, preferredTimescale: 600)
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: slack, toleranceAfter: slack)
     }
-    func setVolume(_ volume: Float) { player.volume = volume }
     func setRate(_ value: Float) {
         rate = value
         if player.timeControlStatus != .paused { player.rate = value }

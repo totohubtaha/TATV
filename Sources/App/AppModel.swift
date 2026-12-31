@@ -80,8 +80,8 @@ struct UserData: Codable {
     var stats = WatchStats()
     var mine: [MyChannel] = []
     var intros: [Int: IntroMark] = [:]
-    var moments: [Moment] = []
-    var guessBest = 0
+    var teams: [Team] = []
+    var leagues: [String] = []
 
     init() {}
     /// Tolerates files written by older versions, so an update never loses favourites.
@@ -97,8 +97,8 @@ struct UserData: Codable {
         stats = try c.decodeIfPresent(WatchStats.self, forKey: .stats) ?? WatchStats()
         mine = try c.decodeIfPresent([MyChannel].self, forKey: .mine) ?? []
         intros = try c.decodeIfPresent([Int: IntroMark].self, forKey: .intros) ?? [:]
-        moments = try c.decodeIfPresent([Moment].self, forKey: .moments) ?? []
-        guessBest = try c.decodeIfPresent(Int.self, forKey: .guessBest) ?? 0
+        teams = try c.decodeIfPresent([Team].self, forKey: .teams) ?? []
+        leagues = try c.decodeIfPresent([String].self, forKey: .leagues) ?? []
     }
 }
 
@@ -338,9 +338,14 @@ final class AppModel {
         saveUser()
     }
     func removeMine(_ channel: MyChannel) { user.mine.removeAll { $0.id == channel.id }; saveUser() }
-    func addMoment(_ item: PlayItem, at: Double) { user.moments.insert(Moment(item: item, at: at), at: 0); user.moments = Array(user.moments.prefix(200)); saveUser() }
-    func removeMoment(_ id: UUID) { user.moments.removeAll { $0.id == id }; saveUser() }
-    func guessed(_ score: Int) { if score > user.guessBest { user.guessBest = score; saveUser() } }
+    func toggleTeam(_ team: Team) {
+        if let i = user.teams.firstIndex(where: { $0.id == team.id }) { user.teams.remove(at: i) } else { user.teams.append(team) }
+        saveUser()
+    }
+    func toggleLeague(_ id: String) {
+        if let i = user.leagues.firstIndex(of: id) { user.leagues.remove(at: i) } else { user.leagues.append(id) }
+        saveUser()
+    }
     func setIntro(_ show: Int, _ mark: IntroMark?) { user.intros[show] = mark; saveUser() }
 
     /// What a personal channel plays next. Hidden sections stay hidden here too.
