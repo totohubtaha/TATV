@@ -6,7 +6,9 @@ enum LoadState: Equatable { case idle, loading, ready, failed(String) }
 @MainActor @Observable
 final class Catalog<T: CatalogItem> {
     /// What the interface shows: everything except hidden sections.
-    private(set) var snapshot = CatalogSnapshot<T>()
+    private(set) var snapshot = CatalogSnapshot<T>() { didSet { revision = UUID() } }
+    /// Changes with every new list, even one of the same length.
+    private(set) var revision = UUID()
     private(set) var full = CatalogSnapshot<T>() { didSet { snapshot = full.hiding(hidden) } }
     var hidden: Set<String> { didSet { if hidden != oldValue { snapshot = full.hiding(hidden) } } }
     private(set) var state: LoadState = .idle
@@ -77,6 +79,12 @@ struct UserData: Codable {
     var hiddenChannels = Set<String>()
     var hiddenMovies = Set<String>()
     var hiddenShows = Set<String>()
+    /// How often each channel was opened.
+    var plays: [Int: Int] = [:]
+    var filter = ChannelFilter()
+    /// Channels as squares or as rows with their programmes.
+    var tiles = false
+    var teams: [Team] = []
 
     init() {}
     /// Tolerates files written by older versions, so an update never loses favourites.
@@ -89,6 +97,10 @@ struct UserData: Codable {
         hiddenChannels = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenChannels) ?? []
         hiddenMovies = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenMovies) ?? []
         hiddenShows = try c.decodeIfPresent(Set<String>.self, forKey: .hiddenShows) ?? []
+        plays = try c.decodeIfPresent([Int: Int].self, forKey: .plays) ?? [:]
+        filter = try c.decodeIfPresent(ChannelFilter.self, forKey: .filter) ?? ChannelFilter()
+        tiles = try c.decodeIfPresent(Bool.self, forKey: .tiles) ?? false
+        teams = try c.decodeIfPresent([Team].self, forKey: .teams) ?? []
     }
 }
 
@@ -107,10 +119,14 @@ final class AppModel {
     /// Runs before the account or profile changes, so playback progress is saved where it belongs.
     @ObservationIgnored var beforeSwitch: (() -> Void)?
     private(set) var live = Catalog<Channel>(categories: "get_live_categories", items: "get_live_streams")
+    /// The channels sorted by type, with the qualities of each one together.
+    private(set) var book = ChannelBook()
+    @ObservationIgnored private var bookOf: UUID?
     private(set) var movies = Catalog<Movie>(categories: "get_vod_categories", items: "get_vod_streams")
     private(set) var shows = Catalog<Show>(categories: "get_series_categories", items: "get_series")
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var guideCache: [Int: (Date, [EPGEntry])] = [:]
+    @ObservationIgnored private var dayCache: [Int: (Date, [EPGEntry])] = [:]
 
     var client: XtreamClient? { current.map(XtreamClient.init) }
 
@@ -227,6 +243,9 @@ final class AppModel {
         current = account
         info = known
         guideCache = [:]
+        dayCache = [:]
+        book = ChannelBook()
+        bookOf = nil
         UserDefaults.standard.set(account.id.uuidString, forKey: "account")
         user = loadUser(account.id, profile.id)
         live = Catalog(categories: "get_live_categories", items: "get_live_streams", hidden: user.hiddenChannels)
@@ -308,6 +327,7 @@ final class AppModel {
 
     func history(for id: String) -> HistoryEntry? { user.history.first { $0.id == id } }
     func record(_ item: PlayItem, position: Double, duration: Double) {
+        if item.isLive { user.plays[item.streamID, default: 0] += 1 }
         user.history.removeAll { $0.id == item.id }
         user.history.insert(HistoryEntry(item: item, position: position, duration: duration, date: .now), at: 0)
         if user.history.count > 300 { user.history.removeLast(user.history.count - 300) }
@@ -335,6 +355,43 @@ final class AppModel {
     }
     var recentChannels: [Channel] {
         user.history.lazy.filter { $0.item.isLive }.compactMap { self.live.snapshot.byID[$0.item.streamID] }.prefix(15).map { $0 }
+    }
+
+    /// Sorts the channels again when the list has changed.
+    func prepareBook() async {
+        let revision = live.revision, snapshot = live.snapshot
+        guard bookOf != revision else { return }
+        let made = await Task.detached(priority: .userInitiated) { ChannelBook(snapshot) }.value
+        guard live.revision == revision else { return }
+        book = made
+        bookOf = revision
+    }
+    func setFilter(_ filter: ChannelFilter) { user.filter = filter; saveUser() }
+    func setTiles(_ on: Bool) { user.tiles = on; saveUser() }
+    func isFavorite(_ entry: ChannelEntry) -> Bool { entry.has(Set(user.channels)) }
+    /// A channel is one favourite whichever of its qualities was marked.
+    func toggleFavorite(_ entry: ChannelEntry) {
+        let ids = Set(entry.variants.map(\.id))
+        if user.channels.contains(where: ids.contains) { user.channels.removeAll(where: ids.contains) } else { user.channels.insert(entry.id, at: 0) }
+        saveUser()
+    }
+    /// The quality watched last, else the best one.
+    func preferred(_ entry: ChannelEntry) -> Channel {
+        guard entry.variants.count > 1 else { return entry.best }
+        let last = user.history.first { h in h.item.isLive && entry.variants.contains { $0.id == h.item.streamID } }
+        return entry.variants.first { $0.id == last?.item.streamID }?.channel ?? entry.best
+    }
+    func toggleTeam(_ team: Team) {
+        if let i = user.teams.firstIndex(where: { $0.id == team.id }) { user.teams.remove(at: i) } else { user.teams.insert(team, at: 0) }
+        saveUser()
+    }
+
+    /// Everything the panel lists for a channel over the coming days.
+    func wholeGuide(for channel: Int) async -> [EPGEntry] {
+        if let (date, entries) = dayCache[channel], Date().timeIntervalSince(date) < 1800 { return entries }
+        guard let client, let entries = try? await client.fullEPG(channel) else { return [] }
+        if current?.id == client.account.id { dayCache[channel] = (.now, entries) }
+        return entries
     }
 
     func guide(for channel: Int) async -> [EPGEntry] {

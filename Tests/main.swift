@@ -24,7 +24,7 @@ do { _ = try await XtreamClient(account: bad).login(); check(false, "server down
 let live = CatalogSnapshot<Channel>(categories: try await good.data("get_live_categories"), items: try await good.data("get_live_streams"))
 let movies = CatalogSnapshot<Movie>(categories: try await good.data("get_vod_categories"), items: try await good.data("get_vod_streams"))
 let shows = CatalogSnapshot<Show>(categories: try await good.data("get_series_categories"), items: try await good.data("get_series"))
-check(live.items.count == 40 && live.categories.count == 4 && live.byCategory["1"]?.count == 10, "live catalogue")
+check(live.items.count == 65 && live.categories.count == 7 && live.byCategory["1"]?.count == 10, "live catalogue")
 check(movies.items.count == 48 && movies.byID[501]?.ext == "mkv", "movie catalogue")
 check(shows.items.count == 12 && shows.categories.count == 3, "series catalogue")
 check(movies.search("crystal").first?.name == "Crystal Night" && !movies.search("مدينه الضوء").isEmpty, "search")
@@ -58,6 +58,47 @@ var junk = Data([0x30, 0xFF, 0xFF, 0xFF, 0xFF, 0x01]); check(MQTT.parse(&junk) =
 let code = RoomCode.random()
 check(RoomCode.clean("تعال! الكود: \(RoomCode.pretty(code).lowercased())") == code && RoomCode.clean("ABCD-EFGH") == nil, "room code in an invitation")
 check(RoomMatch.find("crystal  NIGHT", id: 1, sameProvider: false, in: movies)?.id == 500 && RoomMatch.find("x", id: 501, sameProvider: true, in: movies)?.id == 501 && RoomMatch.find("nope", id: 501, sameProvider: false, in: movies) == nil, "title matching")
+// Channels by type, language and quality
+func genre(_ n: String) -> Genre? { ChannelNames.genre(ChannelNames.words(n), isName: true) }
+for (name, want) in [("beIN SPORTS 1", Genre.sport), ("beIN Movies 2", .films), ("beIN 4", .sport), ("Al Jazeera Documentary", .docs), ("Al Jazeera English", .news), ("العربية الحدث", .news), ("MBC 3", .kids), ("سبيستون", .kids), ("القرآن الكريم", .faith), ("روتانا كليب", .music), ("Eurosport 2", .sport), ("National Geographic", .docs), ("ثمانية 1", .sport), ("الرياضية", .sport)] {
+    check(genre(name) == want, "type of \(name): \(genre(name)?.rawValue ?? "none")")
+}
+for name in ["MBC 1", "الرياض", "Transport TV", "قنوات عربية", "Being Human", "TRT 1", "Discover Iraq"] { check(genre(name) == nil, "no type for \(name): \(genre(name)?.rawValue ?? "none")") }
+check(ChannelNames.words("beIN SPORTS 1ᴴᴰ ⁴ᴷ") == ["bein", "sports", "1", "hd", "4k"] && Quality(ChannelNames.words("X 1FHD")) == .fhd && Quality(["x"]) == .unmarked, "quality marks: \(ChannelNames.words("beIN SPORTS 1ᴴᴰ ⁴ᴷ"))")
+check(ChannelNames.code("AR: MBC 1", loose: false)?.word == "ar" && ChannelNames.code("|KSA| Sport", loose: false)?.word == "ksa" && ChannelNames.code("IT Crowd", loose: false) == nil && ChannelNames.code("Arena 1", loose: false) == nil && ChannelNames.code("Us Weekly", loose: false) == nil, "country codes")
+let book = ChannelBook(live)
+let bein2 = book.merged.first { $0.title == "beIN SPORTS 2" }
+check(bein2?.qualities == [.uhd, .fhd, .hd] && bein2?.id == 106 && bein2?.tongue == .arabic && bein2?.genre == .sport && !book.single.contains { $0.title.hasPrefix("#") }, "qualities of one channel are together: \(String(describing: bein2?.title)) \(bein2?.id ?? 0)")
+check(book.merged.first { $0.title == "MBC 1" }?.genre == nil && book.merged.first { $0.title == "الجزيرة" }?.genre == .news && book.merged.first { $0.title == "Sky News" }?.genre == .news && book.merged.first { $0.title == "Sky News" }?.tongue == .english, "types beyond the section")
+check(book.merged.reduce(0) { $0 + $1.variants.count } == 64 && book.single.count == 64, "no channel is lost")
+var sift = ChannelFilter(); sift.genres = [.sport]; sift.tongues = [.arabic]; sift.qualities = [.fhd]
+let sifted = book.entries(sift)
+check(!sifted.isEmpty && sifted.allSatisfy { $0.genre == .sport && $0.variants.allSatisfy { $0.quality == .fhd } } && sifted.contains { $0.title == "THMANYAH 1" } && sift.count == 3, "filters together")
+sift = ChannelFilter(); sift.order = .name; check(book.entries(sift).map(\.title).filter { $0.hasPrefix("beIN SPORTS") } == ["beIN SPORTS 1", "beIN SPORTS 2", "beIN SPORTS 3", "beIN SPORTS 10", "beIN SPORTS NEWS"], "numbers in order")
+sift.order = .watched; check(book.entries(sift, plays: [107: 3, 33: 1]).prefix(2).map(\.id) == [109, 33], "most watched first: \(book.entries(sift, plays: [107: 3, 33: 1]).prefix(2).map(\.id))")
+sift.merge = false; check(book.entries(sift).count == 64, "unmerged")
+check((try? JSONDecoder().decode(ChannelFilter.self, from: JSONEncoder().encode(sift))) == sift && (try? JSONDecoder().decode(ChannelFilter.self, from: Data(#"{"tongues":["martian"],"archive":true}"#.utf8)))?.archive == true, "filter is kept")
+// Football
+func side(_ id: String, _ name: String, _ home: String, _ score: String = "") -> String { #"{"homeAway":"\#(home)"\#(score),"team":{"id":"\#(id)","displayName":"\#(name)","logos":[{"href":"d","rel":["full","dark"]},{"href":"n","rel":["full","default"]}]}}"# }
+let games = FootballFeed.matches(Data(("{\"events\":[{\"id\":\"9\",\"date\":\"2027-01-07T17:00Z\",\"league\":{\"slug\":\"ksa.1\"},\"competitions\":[{\"status\":{\"displayClock\":\"63'\",\"type\":{\"name\":\"STATUS_IN_PROGRESS\",\"state\":\"in\"}},\"competitors\":["
+    + side("2", "Al Nassr", "away", ",\"score\":{\"displayValue\":\"1\"}") + "," + side("1", "Al Hilal", "home", ",\"score\":\"2\"") + "]}]}]}").utf8))
+check(games.count == 1 && games[0].home.title(arabic: true) == "الهلال" && games[0].homeScore == "2" && games[0].awayScore == "1" && games[0].state == .live && games[0].home.logo == "n" && games[0].home.darkLogo == "d" && League.title(games[0], arabic: true) == "دوري روشن السعودي", "match read")
+check(FootballFeed.scores("esp.1", Date(timeIntervalSince1970: 1_799_373_600)).absoluteString.contains("dates=20270107"), "score day")
+if let game = games.first {
+    check(MatchChannels.names(game, in: "الدوري السعودي: الهلال - النصر") && MatchChannels.names(game, in: "Al-Hilal v Al-Nassr") && !MatchChannels.names(game, in: "ملخص مباراة الهلال"), "guide names both teams")
+    func slot(_ title: String, _ offset: Double) -> EPGEntry { EPGEntry(json: ["id": "1", "title": title, "start_timestamp": game.date.timeIntervalSince1970 + offset, "stop_timestamp": game.date.timeIntervalSince1970 + offset + 7200])! }
+    check(MatchChannels.programme(game, in: [slot("الهلال × النصر", 86400), slot("الهلال × النصر", -600)])?.start == game.date.addingTimeInterval(-600) && MatchChannels.programme(game, in: [slot("الهلال × النصر", -90000)]) == nil, "a repeat isn't the match")
+    check(MatchChannels.usual(game, in: book.merged).map(\.title) == ["THMANYAH 1", "THMANYAH 2"], "who shows the league")
+    var spanish = game; spanish.league = "esp.1"
+    check(MatchChannels.usual(spanish, in: book.merged).map(\.title) == ["beIN SPORTS 1", "beIN SPORTS 2", "beIN SPORTS 3", "beIN SPORTS 10"], "beIN's match channels: \(MatchChannels.usual(spanish, in: book.merged).map(\.title))")
+}
+do {
+    // The public scoreboard itself. Skipped when it can't be reached.
+    if let (data, _) = try? await URLSession.shared.data(from: FootballFeed.schedule("86")) {
+        let next = FootballFeed.matches(data); print("real fixtures: \(next.count) \(next.first.map { "\($0.home.name) - \($0.away.name) \($0.league) \($0.date)" } ?? "")")
+        check(next.allSatisfy { !$0.league.isEmpty }, "fixtures name their competition")
+    }
+}
 // Recording
 let master = HLSPlaylist("#EXTM3U\n#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=9,BANDWIDTH=100\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900\nhigh.m3u8\n", base: URL(string: "http://h/a/b.m3u8?t=1")!)
 check(master?.variant?.absoluteString == "http://h/a/high.m3u8", "best quality chosen")
@@ -78,4 +119,7 @@ let many = try JSONSerialization.data(withJSONObject: (1...60000).map { ["stream
 let t0 = Date(); let big = CatalogSnapshot<Movie>(categories: Data("[]".utf8), items: many); let t1 = Date()
 _ = big.search("title 59999"); print("60k movies: parse \(t1.timeIntervalSince(t0))s, search \(Date().timeIntervalSince(t1))s")
 check(big.items.count == 60000, "large catalogue")
+let names = ["AR: beIN SPORTS 1 HD", "UK| Sky Sports Football FHD", "TR: TRT Haber 4K", "الجزيرة الوثائقية", "FR - Canal+ Cinema"]
+let lots = CatalogSnapshot<Channel>(categories: Data(#"[{"category_id":"1","category_name":"AR | Sports"}]"#.utf8), items: try JSONSerialization.data(withJSONObject: (1...20000).map { ["stream_id": $0, "name": "\(names[$0 % 5]) \($0 / 15)", "category_id": "1"] as [String: Any] }))
+let t2 = Date(); let bigBook = ChannelBook(lots); print("20k channels sorted in \(Date().timeIntervalSince(t2))s, \(bigBook.merged.count) after merging")
 print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED"); exit(failures == 0 ? 0 : 1)

@@ -1,5 +1,5 @@
 """A small stand-in for an Xtream panel, used only by the automated tests."""
-import base64, colorsys, json, os, struct, sys, time, zlib
+import base64, calendar, colorsys, json, os, struct, sys, time, urllib.request, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -8,11 +8,30 @@ START = time.time()
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
 BASE = f"http://127.0.0.1:{PORT}"
 USER, PASS = "demo", "p@ss/1"
-CATS = {"live": ["عام | General", "رياضة | Sports", "أخبار | News", "أطفال | Kids"],
+CATS = {"live": ["عام | General", "رياضة | Sports", "أخبار | News", "أطفال | Kids", "AR | beIN SPORTS", "AR | قنوات عامة", "UK | Sports"],
         "vod": ["أفلام عربية", "Action", "Drama", "4K"], "series": ["مسلسلات عربية", "Sci-Fi", "Comedy"]}
 MOVIES = ["Crystal Night", "ليل الكريستال", "Blue Harbor", "The Quiet Signal", "مدينة الضوء", "Northern Line",
           "Paper Moons", "Glass Garden", "صمت البحر", "Second Orbit", "Afterglow", "Velvet Static"]
 SHOWS = ["Deep Signal", "حارة القمر", "Orbit Nine", "Low Tide", "بيت الريح", "Night Shift"]
+
+# Names the way panels write them, several qualities of the same channel included.
+BRANDS = [("##### BEIN SPORTS #####", 5)] + [(f"AR: beIN SPORTS {n} {q}", 5) for n in (1, 2, 3, 10) for q in ("HD", "FHD", "4K")] + [
+    ("AR: beIN SPORTS NEWS HD", 5), ("AR: beIN MOVIES 1 HD", 5), ("AR: THMANYAH 1 FHD", 6), ("AR: THMANYAH 2 FHD", 6), ("AR: MBC ACTION HD", 6), ("AR: MBC 1 HD", 6),
+    ("الجزيرة HD", 6), ("AR: MBC 3", 6), ("UK: Sky Sports Main Event FHD", 7), ("UK: Sky Sports Football HD", 7), ("UK: Sky News HD", 7), ("US: ESPN 2 HD", 7)]
+MATCH = {}
+def match():
+    """Real Madrid's next real match, so the guide has something true to find. Channel 105 carries it."""
+    if not MATCH:
+        MATCH["at"] = 0
+        try:
+            link = "https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/86/schedule?fixture=true"
+            for e in json.load(urllib.request.urlopen(link, timeout=15))["events"]:
+                at = calendar.timegm(time.strptime(e["date"], "%Y-%m-%dT%H:%MZ"))
+                if at > time.time() - 7200:
+                    names = {c["homeAway"]: c["team"]["displayName"] for c in e["competitions"][0]["competitors"]}
+                    MATCH.update(at=at, title=f"LaLiga: {names['home']} vs {names['away']}"); break
+        except Exception as error: print("no match", error, flush=True)
+    return MATCH
 
 def png(seed, w=200, h=300):
     a = colorsys.hsv_to_rgb((0.52 + (seed * 0.037) % 0.3), 0.75, 0.95); b = colorsys.hsv_to_rgb(0.68, 0.7, 0.18)
@@ -48,7 +67,8 @@ def api(q):
         if a == act: return [{"category_id": str(i + 1), "category_name": n} for i, n in enumerate(CATS[k])]
     if a == "get_live_streams":
         return [{"num": i, "stream_id": i if i % 2 else str(i), "name": f"TA {['One','Sports','News','Kids'][i % 4]} {i} HD", "stream_icon": img(i, "s"),
-                 "category_id": str(i % 4 + 1), "tv_archive": 1 if i % 3 == 0 else 0} for i in range(1, 41)]
+                 "category_id": str(i % 4 + 1), "tv_archive": 1 if i % 3 == 0 else 0} for i in range(1, 41)] + [
+                {"num": 100 + k, "stream_id": 100 + k, "name": n, "stream_icon": img(100 + k, "s"), "category_id": str(c), "tv_archive": 0} for k, (n, c) in enumerate(BRANDS)]
     if a == "get_vod_streams":
         return [{"stream_id": 500 + i, "name": MOVIES[i % 12] + ("" if i < 12 else f" {i // 12 + 1}"), "stream_icon": img(i), "category_id": str(i % 4 + 1),
                  "rating": str(round(5 + (i * 7 % 45) / 10, 1)), "added": str(now - i * 5000), "container_extension": "mkv" if i % 2 else "mp4"} for i in range(48)]
@@ -62,7 +82,11 @@ def api(q):
         return {"info": {"plot": "قصة مشوقة عن فريق صغير وليلة طويلة.", "backdrop_path": []}, "episodes": {str(s): [
             {"id": str(s * 100 + e), "episode_num": e, "title": f"الحلقة {e}", "season": s, "container_extension": "mp4", "info": {"duration_secs": 24}} for e in (2, 1, 3)] for s in (1, 2)}}
     if a == "get_short_epg": return {"epg_listings": epg()["epg_listings"][2:2 + int(q.get("limit", 4))]}
-    if a == "get_simple_data_table": return epg()
+    if a == "get_simple_data_table":
+        out = epg()
+        if int(q["stream_id"]) in (104, 105, 106) and match().get("title"):
+            out["epg_listings"].append({"id": "m", "title": b64(MATCH["title"]), "description": "", "start": "", "end": "", "start_timestamp": str(MATCH["at"] - 900), "stop_timestamp": str(MATCH["at"] + 7200), "has_archive": 0})
+        return out
     return []
 
 class H(BaseHTTPRequestHandler):

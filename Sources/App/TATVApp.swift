@@ -131,6 +131,7 @@ enum TestHooks {
         case "settings": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { SettingsView() })
         case "editor": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { ProfileEditor(profile: app.profile, isNew: false) })
         case "record": app.live.snapshot.items.first.map { c in AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { RecordSheet(channel: c.playItem) }) }
+        case "team": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { TeamPicker() })
         case "downloads": AnyView(NavigationStack { DownloadsView() })
         case "guide": app.live.snapshot.items.first.map { c in AnyView(NavigationStack { GuideView(channel: c) }) }
         default: nil
@@ -211,6 +212,19 @@ enum TestHooks {
         do { try await app.signIn(name: "Demo", address: server, username: "demo", password: "p@ss/1") } catch { print("TEST login failed", error); return }
         for _ in 0..<80 where app.movies.state != .ready || app.live.state != .ready || app.shows.state != .ready { try? await Task.sleep(for: .milliseconds(250)) }
         NSLog("TEST live=%@ movies=%@ shows=%@", "\(app.live.state)", "\(app.movies.state)", "\(app.shows.state)")
+        if d.bool(forKey: "testTeam") {
+            // Follows Real Madrid, as the stand-in panel's guide does, and opens the channel that shows the next match.
+            await app.prepareBook()
+            await FootballStore.shared.loadClubs("esp.1")
+            guard let team = FootballStore.shared.clubs["esp.1"]?.first(where: { $0.id == "86" }) else { NSLog("TEST team missing"); return }
+            app.toggleTeam(team)
+            await FootballStore.shared.refresh(team)
+            guard let match = FootballStore.shared.next(team) else { NSLog("TEST team no match"); return }
+            let found = await CarrierFinder.find(match, app: app)
+            NSLog("TEST team=%@ match=%@-%@ sure=%@ usual=%d crests=%d", team.name, match.home.name, match.away.name, found.first { $0.sure }?.entry.title ?? "none", found.filter { !$0.sure }.count, match.home.logo != nil && match.away.logo != nil ? 1 : 0)
+            if d.bool(forKey: "testPlayTeam"), let first = found.first { player.play(app.preferred(first.entry).playItem, app: app); try? await Task.sleep(for: .seconds(8)); NSLog("TEST team playing=%@ phase=%@", player.item?.title ?? "none", "\(player.phase)") }
+            return
+        }
         if d.bool(forKey: "testProfiles") { await profiles(app); return }
         room.attach(app: app, player: player)
         if let code = d.string(forKey: "testRoom") {

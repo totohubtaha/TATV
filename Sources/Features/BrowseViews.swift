@@ -58,30 +58,6 @@ struct BrowseStatus: View {
     }
 }
 
-struct LiveView: View {
-    @Environment(AppModel.self) private var app
-    @Environment(PlayerSession.self) private var player
-    @State private var filter = BrowseFilter.all
-
-    var body: some View {
-        let channels = app.live.snapshot.filtered(filter, favorites: app.user.channels)
-        NavigationStack {
-            ScrollView {
-                CategoryBar(categories: app.live.snapshot.categories, filter: $filter)
-                if channels.isEmpty { BrowseStatus(state: app.live.state, filter: filter) }
-                LazyVStack(spacing: 10) {
-                    ForEach(channels) { channel in ChannelRow(channel: channel) { player.play(channel.playItem, queue: channels.map(\.playItem), app: app) } }
-                }
-                .padding(.horizontal, 16).padding(.vertical, 8)
-            }
-            .refreshable { await app.live.refreshNow(app) }
-            .screenBackground()
-            .navigationTitle(L("البث المباشر", "Live TV"))
-            .mediaDestinations()
-        }
-    }
-}
-
 struct ChannelRow: View {
     let channel: Channel
     let play: () -> Void
