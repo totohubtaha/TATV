@@ -232,7 +232,7 @@ private struct TitleShelf<T: Title, Card: View>: View {
         let snapshot = catalog.snapshot
         // The first list needs no work, so it shows at once.
         let shown = items ?? (options == ShelfOptions() ? snapshot.filtered(filter, favorites: favorites) : [])
-        Group {
+        NavigationStack {
             ScrollView {
                 CategoryBar(categories: snapshot.categories, filter: $filter)
                 if options != ShelfOptions(), !shown.isEmpty {
@@ -250,7 +250,8 @@ private struct TitleShelf<T: Title, Card: View>: View {
             }
             .refreshable { await catalog.refreshNow(app) }
             .screenBackground()
-            .navigationTitle(title).toolbarTitleDisplayMode(.inline)
+            .navigationTitle(title)
+            .mediaDestinations()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { sections = true } label: { Image(systemName: "square.grid.2x2") }.tint(TA.text).accessibilityLabel(L("الأقسام", "Sections")).disabled(snapshot.categories.isEmpty)

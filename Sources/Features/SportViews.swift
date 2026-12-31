@@ -169,20 +169,18 @@ struct MatchPoster: View {
     private var store: FootballStore { .shared }
     var body: some View {
         GeometryReader { geo in
-            let size = CGSize(width: geo.size.width * 0.62, height: geo.size.height * 0.64), top = geo.size.height * 0.14
+            let size = CGSize(width: geo.size.width * 0.62, height: geo.size.height * 0.76)
             // The first team stands where reading starts.
             let left = arabic ? match.away : match.home, right = arabic ? match.home : match.away
             ZStack(alignment: .topLeading) {
                 Color.black
-                // Lowered, so the buttons at the top never cover a face.
                 half(left, size).mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
-                    .offset(y: top)
                 half(right, size).mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .trailing, endPoint: .leading))
-                    .offset(x: geo.size.width - size.width, y: top)
+                    .offset(x: geo.size.width - size.width)
                 // A black veil over everything, heavier towards the edges, so bright stadium pictures stay calm.
                 Color.black.opacity(0.32)
                 LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0), .init(color: .clear, location: 0.42), .init(color: .clear, location: 0.58), .init(color: .black.opacity(0.6), location: 1)], startPoint: .leading, endPoint: .trailing)
-                LinearGradient(stops: [.init(color: .black.opacity(0.8), location: 0), .init(color: .black.opacity(0.1), location: 0.22), .init(color: .black.opacity(0.1), location: 0.32), .init(color: .black.opacity(0.85), location: 0.58), .init(color: .black, location: 0.74)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .black.opacity(0.1), location: 0.16), .init(color: .black.opacity(0.1), location: 0.32), .init(color: .black.opacity(0.85), location: 0.58), .init(color: .black, location: 0.74)], startPoint: .top, endPoint: .bottom)
             }
         }
         .environment(\.layoutDirection, .leftToRight)
@@ -203,7 +201,6 @@ struct MatchPoster: View {
             LinearGradient(colors: [colour.opacity(0.22), .clear], startPoint: .top, endPoint: .center).blendMode(.softLight)
         }
         .frame(width: size.width, height: size.height).clipped()
-        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2)], startPoint: .top, endPoint: .bottom))
         .animation(.smooth(duration: 0.5), value: store.photo(team))
     }
 }
@@ -307,31 +304,50 @@ struct PickTeamCard: View {
     }
 }
 
-/// The day's matches on the home screen. The favourite's own match is one of the large pages at the top.
-struct SportShelf: View {
-    @Environment(AppModel.self) private var app
-    let showAll: () -> Void
-    private var store: FootballStore { .shared }
+enum SportRoute: Hashable { case matches }
+
+/// The favourite's match, with its players, in one large card.
+struct MatchHero: View {
+    let match: Match
     var body: some View {
-        let teams = Set(app.user.teams.map(\.id)), leagues = Set(app.user.leagues)
-        let mine = store.matches.featured(teams: teams, leagues: leagues) ?? store.matches.highlight()
-        let today = store.matches.on(.now, teams: teams, leagues: leagues).filter { $0.id != mine?.id }
-        // On a day without matches the next ones take the row.
-        let next = today.isEmpty ? Array(store.matches.filter { $0.state == .before && $0.date > .now && $0.id != mine?.id }.sorted { $0.date < $1.date }.prefix(12)) : today
-        VStack(spacing: 22) {
-            if teams.isEmpty, leagues.isEmpty { PickTeamCard() }
-            if !next.isEmpty {
-                VStack(spacing: 12) {
-                    Button(action: showAll) {
-                        HStack(spacing: 6) { Text(today.isEmpty ? L("المباريات القادمة", "Upcoming matches") : L("مباريات اليوم", "Today's matches")); Image(systemName: "chevron.forward").font(.ta(.footnote, .bold)).foregroundStyle(TA.muted); Spacer() }
-                            .font(.ta(.title3, .bold)).foregroundStyle(TA.text).contentShape(Rectangle())
+        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        MatchCaption(match: match).padding(.horizontal, 16).padding(.bottom, 20)
+            .frame(maxWidth: .infinity, minHeight: 500, alignment: .bottom)
+            .background { MatchPoster(match: match) }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(.white.opacity(0.14)).allowsHitTesting(false))
+            .padding(.horizontal, 16)
+    }
+}
+
+/// The match on the home screen. The title leads to all matches; the star chooses a team.
+struct MatchBlock: View {
+    @Environment(AppModel.self) private var app
+    @State private var picking = false
+    var body: some View {
+        let none = app.user.teams.isEmpty && app.user.leagues.isEmpty
+        VStack(spacing: 12) {
+            if let match = Match.home(app) {
+                HStack {
+                    NavigationLink(value: SportRoute.matches) {
+                        HStack(spacing: 6) { Text(L("المباريات", "Matches")); Image(systemName: "chevron.forward").font(.ta(.footnote, .bold)).foregroundStyle(TA.muted) }
+                            .font(.ta(.title3, .bold)).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).padding(.horizontal, 18)
-                    ScrollView(.horizontal, showsIndicators: false) { LazyHStack(spacing: 14) { ForEach(next.prefix(30)) { MatchCard(match: $0) } }.padding(.horizontal, 18) }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    Button { picking = true } label: {
+                        Label(none ? L("اختر فريقك", "Choose your team") : L("فرقي", "My teams"), systemImage: none ? "star" : "star.fill")
+                            .font(.ta(.footnote, .semibold)).padding(.horizontal, 13).frame(height: 34).glass(Capsule(), interactive: true).contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
+                .foregroundStyle(TA.text).padding(.horizontal, 18)
+                MatchHero(match: match)
             }
         }
+        .frame(maxWidth: .infinity).padding(.top, 8)
         .modifier(FootballUpdates())
+        .sheet(isPresented: $picking) { TeamPicker() }
     }
 }
 
@@ -361,18 +377,16 @@ extension Match {
 struct MatchesView: View {
     @Environment(AppModel.self) private var app
     var body: some View {
-        let match = Match.home(app)
         ScrollView {
             VStack(spacing: 22) {
-                if let match { Showcase(features: [.match(match)], turning: false) }
+                if let match = Match.home(app) { MatchHero(match: match) }
                 MatchesPage()
             }
-            .padding(.bottom, 24)
+            .padding(.vertical, 12)
         }
-        .ignoresSafeArea(edges: match == nil ? [] : .top)
         .refreshable { await Task { await FootballStore.shared.refresh(force: true) }.value }
         .screenBackground()
-        .navigationTitle(match == nil ? L("مباريات", "Matches") : "").toolbarTitleDisplayMode(.inline)
+        .navigationTitle(L("مباريات", "Matches")).toolbarTitleDisplayMode(.inline)
     }
 }
 
@@ -548,5 +562,18 @@ struct TeamPicker: View {
             }
         }
         .padding(.horizontal, 16)
+    }
+}
+
+/// The bright play button over large pictures.
+struct ShowcaseLabel: View {
+    let title: String
+    let icon: String
+    var body: some View {
+        HStack(spacing: 8) { Image(systemName: icon); Text(title).lineLimit(1).minimumScaleFactor(0.8) }
+            .font(.ta(.headline)).foregroundStyle(.black)
+            .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 46)
+            .glass(Capsule(), tint: .white, interactive: true)
+            .contentShape(Capsule())
     }
 }

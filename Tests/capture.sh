@@ -46,8 +46,7 @@ case $PART in
 screens)
 shot login 6
 shot home 16 $S -startTab home
-shot match-card 26 $S -startTab home -testTeams 1 -testMatch 1
-shot home-team 22 $S -startTab home -testScroll 1
+shot match-card 26 $S -startTab home -testTeams 1 -testScroll 1
 shot matches 14 $S -testOpen matches
 shot teams 14 $S -testOpen teams
 shot home-cinema 14 $S -startTab home -theme cinema
@@ -111,7 +110,7 @@ grep -hE "TEST|Fatal|error" shots/*.log | tail -260
 case $PART in
 screens)
 grep -hE "TEST (multi|night|football|team|photo)" shots/*.log
-grep -qE "TEST football leagues=[1-9][0-9]* matches=[1-9][0-9]*" shots/home-team.log && grep -q "TEST team=" shots/match-card.log && grep -hE "TEST photo" shots/*.log | grep -vq "player=none" && echo "PASS real matches" || { echo "FAIL matches"; bad=1; }
+grep -qE "TEST football leagues=[1-9][0-9]* matches=[1-9][0-9]*" shots/match-card.log && grep -q "TEST team=" shots/match-card.log && grep -hE "TEST photo" shots/*.log | grep -vq "player=none" && echo "PASS real matches" || { echo "FAIL matches"; bad=1; }
 grep -q "TEST multi tiles=3 playing=3 audible=1" shots/multi.log && echo "PASS several channels at once" || { echo "FAIL multi"; bad=1; }
 grep -q "TEST night picks=3" shots/night.log && echo "PASS tonight" || { echo "FAIL tonight"; bad=1; }
 grep -qE "TEST font=Arial" shots/font.log && echo "PASS typeface loads" || { echo "FAIL typeface"; bad=1; }

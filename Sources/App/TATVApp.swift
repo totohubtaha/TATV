@@ -108,8 +108,8 @@ struct MainTabs: View {
             TabView(selection: $tab) {
                 Tab(L("الرئيسية", "Home"), systemImage: "house.fill", value: AppTab.home) { HomeView(tab: $tab) }
                 Tab(L("مباشر", "Live"), systemImage: "tv.fill", value: AppTab.live) { LiveView() }
-                Tab(L("أفلام", "Movies"), systemImage: "film.fill", value: AppTab.movies) { NavigationStack { MoviesView().mediaDestinations() } }
-                Tab(L("مسلسلات", "Series"), systemImage: "play.rectangle.on.rectangle.fill", value: AppTab.shows) { NavigationStack { ShowsView().mediaDestinations() } }
+                Tab(L("أفلام", "Movies"), systemImage: "film.fill", value: AppTab.movies) { MoviesView() }
+                Tab(L("مسلسلات", "Series"), systemImage: "play.rectangle.on.rectangle.fill", value: AppTab.shows) { ShowsView() }
                 Tab(L("بحث", "Search"), systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
             }
             .minimizingTabBar()
@@ -119,8 +119,8 @@ struct MainTabs: View {
         TabView(selection: $tab) {
             HomeView(tab: $tab).tabItem { Label(L("الرئيسية", "Home"), systemImage: "house.fill") }.tag(AppTab.home)
             LiveView().tabItem { Label(L("مباشر", "Live"), systemImage: "tv.fill") }.tag(AppTab.live)
-            NavigationStack { MoviesView().mediaDestinations() }.tabItem { Label(L("أفلام", "Movies"), systemImage: "film.fill") }.tag(AppTab.movies)
-            NavigationStack { ShowsView().mediaDestinations() }.tabItem { Label(L("مسلسلات", "Series"), systemImage: "play.rectangle.on.rectangle.fill") }.tag(AppTab.shows)
+            MoviesView().tabItem { Label(L("أفلام", "Movies"), systemImage: "film.fill") }.tag(AppTab.movies)
+            ShowsView().tabItem { Label(L("مسلسلات", "Series"), systemImage: "play.rectangle.on.rectangle.fill") }.tag(AppTab.shows)
             SearchView().tabItem { Label(L("بحث", "Search"), systemImage: "magnifyingglass") }.tag(AppTab.search)
         }
         .minimizingTabBar()
