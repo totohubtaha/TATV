@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the app in a simulator against the mock panel, one launch per screen. Each part runs on its own machine.
 set -u
-PART=${1:?screens, playback or room}
+PART=${1:?screens, playback, record or room}
 say() { echo "$(date +%T) $*"; }
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; } # macOS has no timeout command
 mkdir -p shots
@@ -17,7 +17,9 @@ limit 120 xcrun simctl install "$UDID" "$APP"; say installed
 shot() { # name, seconds, launch arguments
   local name=$1 wait=$2; shift 2
   limit 20 xcrun simctl terminate "$UDID" $ID 2>/dev/null
-  limit 60 xcrun simctl launch --stdout="$PWD/shots/$name.log" --stderr="$PWD/shots/$name.log" "$UDID" $ID -language ar "$@" || say "launch problem: $name"
+  limit 150 xcrun simctl launch --stdout="$PWD/shots/$name.log" --stderr="$PWD/shots/$name.log" "$UDID" $ID -language ar "$@" || say "launch problem: $name"
+  # Slow machines need longer to open the app, so the clock starts once its lists are ready.
+  case "$*" in *testServer*) for _ in $(seq 1 45); do grep -q "TEST live=" "shots/$name.log" 2>/dev/null && break; sleep 1; done;; esac
   sleep "$wait"; limit 30 xcrun simctl io "$UDID" screenshot "shots/$name.png" >/dev/null 2>&1 || say "no screenshot: $name"
   say "done $name"
 }
@@ -35,8 +37,10 @@ shot themes 9 $S -testOpen themes -theme violet
 shot movie 12 $S -testOpen movie
 shot guide 12 $S -testOpen guide -theme emerald
 shot live 14 $S -startTab live
-shot movies 18 $S -startTab movies
-shot shows 14 $S -startTab shows
+shot movies 14 $S -testShelf movies
+shot shows 12 $S -testShelf shows
+shot record 9 $S -testOpen record
+shot library 8 $S -startTab library
 shot search 8 $S -startTab search
 shot english 18 $S -startTab home -language en
 # The typeface isn't in the repository, so its loader is checked with one of the Mac's own fonts.
@@ -51,6 +55,19 @@ shot play-mp4 25 $S -testPlay mp4
 shot play-mkv 28 $S -testPlay mkv
 shot download 34 $S -testPlay download
 shot downloads 9 $S -testOpen downloads
+;;
+record)
+shot next 15 $S -testPlay next
+shot rec-hold 36 $S -testRecord hold -testControls 1
+shot rec-watch 68 $S -testRecord watch -testControls 1
+shot rec-one 74 $S -testRecord one -testControls 1
+# With another app in front the recording has to carry on.
+shot rec-background 14 $S -testRecord background
+limit 60 xcrun simctl launch "$UDID" com.apple.Preferences; sleep 22
+grep -h "TEST record during" shots/rec-background.log | tail -1 | sed 's/^/away: /'
+shot rec-fill 42 $S -testRecord library
+shot library-full 8 $S -startTab library
+shot home-next 12 $S -startTab home
 ;;
 room)
 shot warm-up 8 $S # The first launch on a cold simulator is slow.
@@ -77,6 +94,18 @@ grep -q "TEST profiles apart=1 back=1 saved=1" shots/profiles.log && echo "PASS 
 playback)
 for kind in live mp4 mkv; do grep -qE "TEST item=.* phase=playing position=([1-9]|0\.[5-9])" "shots/play-$kind.log" && echo "PASS plays $kind" || { echo "FAIL plays $kind"; bad=1; }; done
 grep -q "TEST download saved=1" shots/download.log && grep -qE "TEST offline phase=playing position=[1-9]" shots/download.log && echo "PASS download plays offline" || { echo "FAIL download"; bad=1; }
+;;
+record)
+grep -hoE "TEST (record|library|next).*" shots/*.log | grep -v during | tail -90
+grep -q "TEST next .*counting=1" shots/next.log && grep -qE "TEST next item=.*(2|٢) counting=0" shots/next.log && echo "PASS next episode counts down" || { echo "FAIL next"; bad=1; }
+for k in watch one; do
+  f=shots/rec-$k.log
+  grep -qE "TEST record during seconds=[1-9][0-9]\." $f && grep -qE "TEST record replay .*phase=playing.*phone=1" $f && grep -qE "TEST record live .*phase=playing.*phone=0" $f && grep -qE "TEST record after .*active=0.*phase=playing" $f && echo "PASS records and replays ($k)" || { echo "FAIL records ($k)"; bad=1; }
+  grep -qE "TEST record saved .*phase=playing position=1[0-9]" $f && grep -qE "TEST record sought .*phase=playing position=(2[5-9]|3)" $f && grep -qE "TEST record length=[1-9][0-9].* marks=1 picture=1" $f && echo "PASS plays the recording ($k)" || { echo "FAIL recording ($k)"; bad=1; }
+done
+grep -q "TEST record relayed=0 blocked=0" shots/rec-watch.log && grep -q "TEST record relayed=1 blocked=1" shots/rec-one.log && echo "PASS shares one connection" || { echo "FAIL shares"; bad=1; }
+grep -qE "TEST record during seconds=[4-9][0-9]\." shots/rec-background.log && echo "PASS records in the background" || { echo "FAIL background"; bad=1; }
+grep -q "TEST library entries=[1-9].* pictures=[1-9].* plans=1" shots/rec-fill.log && echo "PASS library" || { echo "FAIL library"; bad=1; }
 ;;
 room)
 cat shots/friend-*.log

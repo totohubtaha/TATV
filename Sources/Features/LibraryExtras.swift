@@ -38,6 +38,13 @@ struct DownloadButton: View {
 }
 
 struct DownloadsView: View {
+    var body: some View {
+        DownloadsList().screenBackground()
+            .navigationTitle(L("التنزيلات", "Downloads")).toolbarTitleDisplayMode(.inline)
+    }
+}
+
+struct DownloadsList: View {
     @Environment(AppModel.self) private var app
     @Environment(PlayerSession.self) private var player
     var body: some View {
@@ -72,8 +79,7 @@ struct DownloadsView: View {
                 .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 14))
             }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).screenBackground()
-        .navigationTitle(L("التنزيلات", "Downloads")).toolbarTitleDisplayMode(.inline)
+        .listStyle(.plain).scrollContentBackground(.hidden)
     }
 }
 

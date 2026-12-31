@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+START = time.time()
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
 BASE = f"http://127.0.0.1:{PORT}"
 USER, PASS = "demo", "p@ss/1"
@@ -95,6 +96,16 @@ class H(BaseHTTPRequestHandler):
             if "seg" in parts: return self.file("hls/" + parts[-1], "video/mp2t")
             if parts[1:3] != [USER, PASS]: return self.send(b"", "text/plain", 403)
             ext = p.rsplit(".", 1)[-1]
+            # Channels 2 and 4 behave like real live ones: a moving playlist, and a stream that never ends but drops every 9 seconds.
+            if parts[0] == "live" and parts[3] == "2.m3u8":
+                first = int((time.time() - START) / 4)
+                return self.send(("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:%d\n" % first + "".join("#EXTINF:4.0,\n%s/live/seg/s%d.ts\n" % (BASE, n % 6) for n in range(first, first + 4))).encode(), "application/vnd.apple.mpegurl")
+            if parts[0] == "live" and parts[3] == "4.m3u8": return self.send(b"", "text/plain", 404)
+            if parts[0] == "live" and parts[3] == "4.ts":
+                data = open(os.path.join(HERE, "clip.ts"), "rb").read(); step = len(data) // 188 // 48 * 188
+                self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.send_header("Connection", "close"); self.end_headers(); self.close_connection = True
+                for n in range(18): self.wfile.write(data[n * step:(n + 1) * step]); self.wfile.flush(); time.sleep(0.5)
+                return
             if ext == "m3u8":
                 text = open(os.path.join(HERE, "hls/live.m3u8")).read().replace("\ns", f"\n{BASE}/live/seg/s")
                 return self.send(text.encode(), "application/vnd.apple.mpegurl")

@@ -115,6 +115,9 @@ struct PlayerControls: View {
     @State private var speeding = false
     @State private var channels = false
     @State private var roomSheet = false
+    @State private var recordSheet = false
+    @State private var flagged = 0
+    private var recorder: Recorder { .shared }
     @Environment(WatchRoom.self) private var room
     private enum DragMode { case brightness, volume, dismiss, ignore }
 
@@ -127,6 +130,8 @@ struct PlayerControls: View {
                     GlassGroup(spacing: 20) {
                         VStack(spacing: 0) {
                             top
+                            if recorder.isRecording(player.item) { recordingBar.padding(.top, 12) }
+                            if player.liveReturn != nil { backToLive.padding(.top, 12) }
                             Spacer()
                             if player.phase != .failed { bottom }
                         }
@@ -146,6 +151,8 @@ struct PlayerControls: View {
         .onChange(of: player.item?.id) { visible = true; scheduleHide() }
         .sheet(isPresented: $channels) { ChannelDrawer() }
         .sheet(isPresented: $roomSheet) { RoomSheet() }
+        .sheet(isPresented: $recordSheet) { if let item = player.item { RecordSheet(channel: item) } }
+        .sensoryFeedback(.success, trigger: flagged)
         .onDisappear { hideTask?.cancel() }
     }
 
@@ -160,6 +167,14 @@ struct PlayerControls: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading).shadow(radius: 6)
             HStack(spacing: 0) {
+                if player.item?.isLive == true {
+                    let on = recorder.isRecording(player.item)
+                    Button { recordSheet = true } label: {
+                        Image(systemName: "record.circle").font(.ta(.title3, .semibold)).foregroundStyle(on ? TA.live : .white).symbolEffect(.pulse, isActive: on)
+                            .frame(width: 44, height: 46).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(on ? L("التسجيل شغال", "Recording") : L("تسجيل", "Record"))
+                }
                 bare(room.active ? "bubble.left.and.bubble.right.fill" : "person.2", room.active ? L("الشات", "Chat") : L("مشاهدة مع الأصدقاء", "Watch together")) {
                     if room.active { room.chatOpen.toggle() } else { roomSheet = true }
                 }
@@ -171,6 +186,41 @@ struct PlayerControls: View {
                 more
             }
             .padding(.horizontal, 4).glass(Capsule(), interactive: true)
+        }
+    }
+
+    /// What can be done with the recording under way, without leaving the picture.
+    private var recordingBar: some View {
+        HStack(spacing: 10) {
+            Button { recordSheet = true } label: {
+                HStack(spacing: 8) {
+                    Circle().fill(TA.live).frame(width: 9, height: 9)
+                    Text(clock(recorder.seconds)).font(.ta(.subheadline, .bold)).monospacedDigit()
+                }
+                .padding(.horizontal, 15).frame(height: 40).glass(Capsule(), tint: TA.live.opacity(0.25), interactive: true).contentShape(Capsule())
+            }
+            .accessibilityLabel(L("يسجّل \(clock(recorder.seconds))", "Recording \(clock(recorder.seconds))"))
+            pill(L("إعادة 30 ث", "Replay 30s"), "gobackward.30") { player.replay() }.disabled(recorder.seconds < 10)
+            pill(flagged > 0 ? L("انحفظت", "Saved") : L("علامة هدف", "Mark"), flagged > 0 ? "checkmark" : "flag.fill") {
+                recorder.mark()
+                flagged += 1
+                scheduleHide()
+                Task { try? await Task.sleep(for: .seconds(2)); flagged = 0 }
+            }
+            Spacer(minLength: 0)
+        }
+        .buttonStyle(.plain)
+    }
+    private var backToLive: some View {
+        HStack {
+            pill(L("رجوع للمباشر", "Back to live"), "dot.radiowaves.left.and.right") { player.returnToLive() }
+            Spacer(minLength: 0)
+        }
+        .buttonStyle(.plain)
+    }
+    private func pill(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon).font(.ta(.footnote, .semibold)).lineLimit(1).padding(.horizontal, 13).frame(height: 40).glass(Capsule(), interactive: true).contentShape(Capsule())
         }
     }
 
@@ -263,6 +313,12 @@ struct PlayerControls: View {
                     Text(clock(player.duration)).font(.ta(.footnote, .semibold)).monospacedDigit().foregroundStyle(.white.opacity(0.75))
                 }
                 .padding(.horizontal, 18).frame(height: 56).glass(Capsule(), interactive: true)
+                if let marks = recorder.recording(for: player.item)?.marks, !marks.isEmpty, !player.followsHost {
+                    Menu {
+                        ForEach(Array(marks.enumerated()), id: \.offset) { i, at in Button(L("علامة \(i + 1) · \(clock(at))", "Mark \(i + 1) · \(clock(at))"), systemImage: "flag") { player.seek(to: at) } }
+                    } label: { Image(systemName: "flag.fill").font(.ta(.body, .semibold)).frame(width: 46, height: 46).glass(Circle(), interactive: true).contentShape(Circle()) }
+                        .accessibilityLabel(L("العلامات", "Marks"))
+                }
                 if player.item?.kind == .episode, player.hasNext, !player.followsHost { round("forward.end.fill", L("الحلقة التالية", "Next episode")) { player.step(1) } }
             }
             if UIDevice.current.userInterfaceIdiom == .phone {
@@ -294,6 +350,25 @@ struct PlayerControls: View {
     // MARK: Gestures
 
     @ViewBuilder private var hints: some View {
+        if let next = player.upNext {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(L("الحلقة التالية", "Up next")).font(.ta(.caption, .semibold)).foregroundStyle(.white.opacity(0.7))
+                Text(next.item.title).font(.ta(.headline)).lineLimit(1)
+                Text(next.item.subtitle).font(.ta(.subheadline)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                HStack(spacing: 10) {
+                    Button { player.playNext() } label: {
+                        HStack(spacing: 7) { Image(systemName: "play.fill"); Text(L("شغّل", "Play")); Text(timerInterval: min(.now, next.at)...next.at, showsHours: false).monospacedDigit() }
+                            .font(.ta(.subheadline, .bold)).foregroundStyle(.black).padding(.horizontal, 18).frame(height: 44).glass(Capsule(), tint: .white.opacity(0.92), interactive: true).contentShape(Capsule())
+                    }
+                    Button { player.cancelNext() } label: { Text(L("إلغاء", "Cancel")).font(.ta(.subheadline, .semibold)).padding(.horizontal, 18).frame(height: 44).glass(Capsule(), interactive: true).contentShape(Capsule()) }
+                }
+                .buttonStyle(.plain)
+            }
+            .environment(\.layoutDirection, AppLanguage.current == .arabic ? .rightToLeft : .leftToRight)
+            .padding(18).glassCard(26, tint: .black.opacity(0.35))
+            .frame(maxWidth: 320).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .padding(.trailing, max(insets.trailing, 16)).padding(.bottom, max(insets.bottom, 18) + 76).transition(.opacity)
+        }
         if let level {
             HStack(spacing: 12) {
                 Image(systemName: level.icon)
@@ -366,6 +441,9 @@ struct PlayerControls: View {
     private func scheduleHide() {
         hideTask?.cancel()
         guard !UIAccessibility.isVoiceOverRunning else { return }
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "testControls") { return }
+        #endif
         hideTask = Task {
             try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled, player.isPlaying, scrub == nil { visible = false }

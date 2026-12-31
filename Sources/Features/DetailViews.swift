@@ -199,6 +199,7 @@ struct GuideView: View {
     @Environment(AppModel.self) private var app
     @Environment(PlayerSession.self) private var player
     @State private var entries: [EPGEntry]?
+    @State private var recording = false
     private var reminders: Reminders { .shared }
 
     var body: some View {
@@ -222,7 +223,9 @@ struct GuideView: View {
         }
         .screenBackground()
         .navigationTitle(channel.name).toolbarTitleDisplayMode(.inline)
+        .sheet(isPresented: $recording) { RecordSheet(channel: channel.playItem) }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { Button { recording = true } label: { Image(systemName: "record.circle") }.accessibilityLabel(L("تسجيل القناة", "Record channel")) }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { player.play(channel.playItem, app: app) } label: { Image(systemName: "play.fill") }.accessibilityLabel(L("تشغيل القناة", "Play channel"))
             }
@@ -234,10 +237,12 @@ struct GuideView: View {
         let replay = entry.end <= .now && (entry.hasArchive || channel.hasArchive)
         let ahead = entry.start > .now
         let reminded = reminders.scheduled.contains(Reminders.id(entry, channel))
-        return Button {
+        let past = PlayItem(kind: .catchup, streamID: channel.id, title: entry.title, subtitle: channel.name, artwork: channel.logo,
+                            catchupStart: entry.serverStart, catchupMinutes: max(1, Int(entry.end.timeIntervalSince(entry.start) / 60)))
+        let planned = Recorder.shared.planned(entry, channel)
+        return HStack(spacing: 0) { Button {
             if isNow { player.play(channel.playItem, app: app) } else if replay {
-                player.play(PlayItem(kind: .catchup, streamID: channel.id, title: entry.title, subtitle: channel.name, artwork: channel.logo,
-                                     catchupStart: entry.serverStart, catchupMinutes: max(1, Int(entry.end.timeIntervalSince(entry.start) / 60))), app: app)
+                player.play(past, app: app)
             } else if ahead { Task { await reminders.toggle(entry, channel) } }
         } label: {
             HStack(alignment: .top, spacing: 14) {
@@ -257,10 +262,19 @@ struct GuideView: View {
                 if replay { Image(systemName: "gobackward").foregroundStyle(TA.accent).accessibilityLabel(L("إعادة", "Replay")) }
             }
             .foregroundStyle(TA.text).opacity(entry.end <= .now && !replay ? 0.5 : 1)
-            .padding(14)
-            .glassCard(22, tint: isNow ? TA.accent.opacity(0.2) : nil, interactive: true)
+            .padding(.vertical, 14).padding(.leading, 14).padding(.trailing, isNow || replay || ahead ? 4 : 14).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle()).disabled(!isNow && !replay && !ahead)
+            if replay { DownloadButton(item: past, plain: true).padding(.trailing, 6) }
+            if isNow || ahead {
+                Button { if isNow { recording = true } else { Task { await Recorder.shared.togglePlan(entry, channel) } } } label: {
+                    Image(systemName: "record.circle").font(.ta(.title3)).foregroundStyle(planned || isNow && Recorder.shared.isRecording(channel.playItem) ? TA.live : TA.muted).frame(width: 46, height: 46).contentShape(Circle())
+                }
+                .buttonStyle(.plain).padding(.trailing, 6)
+                .accessibilityLabel(planned ? L("إلغاء التسجيل", "Cancel recording") : L("تسجيل", "Record"))
+            }
+        }
+        .glassCard(22, tint: isNow ? TA.accent.opacity(0.2) : nil, interactive: true)
         .sensoryFeedback(.success, trigger: reminded)
     }
 }

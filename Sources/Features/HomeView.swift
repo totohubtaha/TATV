@@ -1,109 +1,89 @@
 import SwiftUI
 
 struct HomeView: View {
-    @Binding var tab: AppTab
     @Environment(AppModel.self) private var app
     @Environment(PlayerSession.self) private var player
-    @Environment(WatchRoom.self) private var room
-    @State private var settings = false
-    @State private var roomSheet = false
-    @State private var editing: Profile?
     @State private var latestMovies: [Movie] = []
     @State private var topMovies: [Movie] = []
     @State private var latestShows: [Show] = []
+    @State private var features: [Feature] = []
+    @State private var path = NavigationPath()
+    enum Shelf: Hashable { case movies, shows }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
-                LazyVStack(spacing: 16) {
-                    jump
-                    if !latestMovies.isEmpty { Billboard(movies: Array(latestMovies.filter { $0.poster != nil }.prefix(8))) }
-                    if !app.continueWatching.isEmpty { continueRow }
-                    if !app.downloads.isEmpty {
-                        NavigationLink { DownloadsView() } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "arrow.down.circle.fill").font(.ta(.title2)).foregroundStyle(TA.accent)
-                                Text(L("التنزيلات", "Downloads")).font(.ta(.headline))
-                                Spacer()
-                                Text(app.downloads.count, format: .number).foregroundStyle(TA.muted)
-                                Image(systemName: "chevron.forward").font(.ta(.footnote, .bold)).foregroundStyle(TA.muted)
-                            }
-                            .foregroundStyle(TA.text).padding(.horizontal, 18).frame(minHeight: 60)
-                            .glassCard(24, interactive: true)
-                        }
-                        .buttonStyle(PressStyle()).padding(.horizontal, 18).padding(.top, 8)
+                LazyVStack(spacing: 20) {
+                    ZStack(alignment: .top) {
+                        if !features.isEmpty { Showcase(features: features, turning: path.isEmpty) }
+                        PageHead(title: L("الرئيسية", "Home")).padding(.top, top)
                     }
-                    myList
-                    TopTen(movies: topMovies)
-                    channelRow(L("قنواتك المفضلة", "Favourite channels"), app.user.channels.compactMap { app.live.snapshot.byID[$0] })
+                    if !app.movies.snapshot.items.isEmpty || !app.shows.snapshot.items.isEmpty { shelves }
+                    if !app.continueWatching.isEmpty { continueRow }
+                    if topMovies.count >= 5 { movieShelf(L("أفضل 10", "Top 10"), topMovies) }
                     channelRow(L("شاهدتها مؤخرًا", "Recently watched"), app.recentChannels)
                     movieShelf(L("أحدث الأفلام", "New movies"), latestMovies)
-                    showShelf(L("أحدث المسلسلات", "New series"), latestShows)
+                    wideShows
+                    channelRow(L("قنواتك المفضلة", "Favourite channels"), app.user.channels.compactMap { app.live.snapshot.byID[$0] })
+                    myList
                     ForEach(app.movies.snapshot.categories.prefix(12)) { c in movieShelf(c.name, Array((app.movies.snapshot.byCategory[c.id] ?? []).prefix(20))) }
                     ForEach(app.shows.snapshot.categories.prefix(8)) { c in showShelf(c.name, Array((app.shows.snapshot.byCategory[c.id] ?? []).prefix(20))) }
                     status
                 }
                 .padding(.bottom, 24)
             }
+            .ignoresSafeArea(edges: .top)
+            // Keeps the clock readable once the pictures have scrolled under it.
+            .overlay(alignment: .top) { LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom).frame(height: top + 6).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
             .refreshable { await Task { await app.refresh() }.value }
-            .screenBackground()
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 8) {
-                        Image("Mark").renderingMode(.original).resizable().scaledToFit().frame(width: 21, height: 32).accessibilityHidden(true)
-                        Text(verbatim: "TA TV").font(.ta(.headline, .bold)).fixedSize()
-                    }
-                    .padding(.horizontal, 6)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { roomSheet = true } label: { Image(systemName: "person.2.fill") }
-                        .tint(room.active ? TA.accent : TA.text)
-                        .accessibilityLabel(L("مشاهدة مع الأصدقاء", "Watch together"))
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        if app.profiles.count > 1 {
-                            Section {
-                                ForEach(app.profiles) { p in
-                                    Button { Task { await app.select(p) } } label: { Label(p.name, systemImage: p.id == app.profile.id ? "checkmark" : p.locked ? "lock" : "person") }
-                                }
-                            }
-                        }
-                        Button(L("تعديل بروفايلي", "Edit my profile"), systemImage: "pencil") { editing = app.profile }
-                        Button(app.profiles.count > 1 ? L("كل البروفايلات", "All profiles") : L("إضافة بروفايل", "Add a profile"), systemImage: "person.2.crop.square.stack") { player.close(); app.choosing = true }
-                        Button(L("الإعدادات", "Settings"), systemImage: "gearshape") { settings = true }
-                    } label: { ProfileAvatar(profile: app.profile, size: 32) }
-                        .accessibilityLabel(L("بروفايل \(app.profile.name) والإعدادات", "\(app.profile.name)'s profile and settings"))
-                }
-            }
-            .toolbarTitleDisplayMode(.inline)
+            .background { TA.ground.ignoresSafeArea() }
+            .toolbar(.hidden, for: .navigationBar)
             .mediaDestinations()
+            .navigationDestination(for: Shelf.self) { switch $0 { case .movies: MoviesView(); case .shows: ShowsView() } }
         }
-        .sheet(isPresented: $settings) { SettingsView() }
-        .sheet(item: $editing) { ProfileEditor(profile: $0, isNew: false) }
-        .sheet(isPresented: $roomSheet) { RoomSheet() }
         .task(id: app.movies.snapshot.items.count) {
             let items = app.movies.snapshot.items
             (latestMovies, topMovies) = await Task.detached {
                 (Array(items.sorted { $0.added > $1.added }.prefix(20)), Array(items.filter { $0.rating > 0 && $0.rating <= 10 }.sorted { $0.rating > $1.rating }.prefix(10)))
             }.value
+            features = Feature.pick(latestMovies, latestShows)
         }
         .task(id: app.shows.snapshot.items.count) {
             let items = app.shows.snapshot.items
             latestShows = await Task.detached { Array(items.sorted { $0.added > $1.added }.prefix(20)) }.value
+            features = Feature.pick(latestMovies, latestShows)
         }
+        #if DEBUG
+        .onAppear { switch UserDefaults.standard.string(forKey: "testShelf") { case "movies": path.append(Shelf.movies); case "shows": path.append(Shelf.shows); default: break } }
+        #endif
     }
+    private var top: CGFloat { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.top }.first ?? 54 }
 
-    private var jump: some View {
+    /// The whole film and series lists, one tap away.
+    private var shelves: some View {
         GlassGroup(spacing: 8) {
-            HStack(spacing: 9) {
-                Chip(title: L("أفلام", "Movies"), selected: false) { tab = .movies }
-                Chip(title: L("مسلسلات", "Series"), selected: false) { tab = .shows }
-                Chip(title: L("مباشر", "Live"), selected: false) { tab = .live }
-                Spacer()
+            HStack(spacing: 12) {
+                shelf(L("الأفلام", "Movies"), "film.fill", .movies)
+                shelf(L("المسلسلات", "Series"), "play.rectangle.on.rectangle.fill", .shows)
             }
         }
-        .padding(.horizontal, 18).padding(.top, 4)
+        .padding(.horizontal, 18)
+    }
+    private func shelf(_ title: String, _ icon: String, _ to: Shelf) -> some View {
+        NavigationLink(value: to) {
+            HStack(spacing: 9) { Image(systemName: icon).foregroundStyle(TA.accent); Text(title) }.font(.ta(.headline)).foregroundStyle(TA.text)
+                .frame(maxWidth: .infinity, minHeight: 54).glassCard(22, interactive: true).contentShape(RoundedRectangle(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+    }
+    private var wideShows: some View {
+        Group {
+            if !latestShows.isEmpty {
+                row(L("أحدث المسلسلات", "New series")) {
+                    ForEach(latestShows) { show in NavigationLink(value: show) { WideCard(title: show.name, subtitle: show.genre ?? "", link: show.backdrop ?? show.poster) }.buttonStyle(PressStyle()) }
+                }
+            }
+        }
     }
 
     @ViewBuilder private var status: some View {
@@ -122,30 +102,16 @@ struct HomeView: View {
     }
 
     private var continueRow: some View {
-        VStack(spacing: 10) {
-            SectionTitle(title: L("أكمل المشاهدة", "Continue watching"))
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(app.continueWatching.prefix(20)) { entry in
-                        Button { player.play(entry.item, app: app) } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Color.clear.frame(width: 190, height: 107)
-                                    .overlay { RemoteImage(link: entry.item.artwork) }
-                                    .overlay { Image(systemName: "play.fill").font(.ta(.title3)).frame(width: 46, height: 46).glass(Circle()) }
-                                    .overlay(alignment: .bottom) { ProgressStrip(value: entry.progress).padding(9) }
-                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                Text(entry.item.title).font(.ta(.footnote, .semibold)).lineLimit(1)
-                                Text(entry.item.subtitle.isEmpty ? L("باقي \(clock(entry.duration - entry.position))", "\(clock(entry.duration - entry.position)) left") : entry.item.subtitle)
-                                    .font(.ta(.caption)).foregroundStyle(TA.muted).lineLimit(1)
-                            }
-                            .frame(width: 190).foregroundStyle(TA.text)
-                        }
-                        .buttonStyle(PressStyle())
-                        .rowDepth(0.7)
-                        .contextMenu { Button(L("إزالة من القائمة", "Remove from list"), systemImage: "xmark", role: .destructive) { app.forget(entry) } }
-                    }
+        row(L("التالي لك", "Up next")) {
+            ForEach(app.continueWatching.prefix(20)) { entry in
+                // A recording's picture may have been taken after it was last watched.
+                let item = Recorder.shared.recording(for: entry.item)?.playItem ?? entry.item
+                Button { player.play(item, app: app) } label: {
+                    WideCard(title: item.title, subtitle: [item.kind == .episode ? item.subtitle : "", L("باقي \(clock(entry.duration - entry.position))", "\(clock(entry.duration - entry.position)) left")].filter { !$0.isEmpty }.joined(separator: " · "),
+                             link: item.artwork, progress: entry.progress)
                 }
-                .padding(.horizontal, 18)
+                .buttonStyle(PressStyle())
+                .contextMenu { Button(L("إزالة من القائمة", "Remove from list"), systemImage: "xmark", role: .destructive) { app.forget(entry) } }
             }
         }
     }
@@ -162,7 +128,7 @@ struct HomeView: View {
                                 Text(channel.name).font(.ta(.caption)).foregroundStyle(TA.text).lineLimit(1).frame(width: 78)
                             }
                         }
-                        .buttonStyle(PressStyle()).rowDepth(0.7)
+                        .buttonStyle(PressStyle()).rowDepth(0.35)
                     }
                 }
                 .padding(.horizontal, 18)
@@ -175,16 +141,16 @@ struct HomeView: View {
         let shows = app.user.shows.prefix(20).compactMap { app.shows.snapshot.byID[$0] }
         if !movies.isEmpty || !shows.isEmpty {
             row(L("قائمتي", "My list")) {
-                ForEach(movies) { MovieLink(movie: $0).frame(width: 122).rowDepth() }
-                ForEach(shows) { ShowLink(show: $0).frame(width: 122).rowDepth() }
+                ForEach(movies) { MovieLink(movie: $0).frame(width: 134).rowDepth(0.35) }
+                ForEach(shows) { ShowLink(show: $0).frame(width: 134).rowDepth(0.35) }
             }
         }
     }
     @ViewBuilder private func movieShelf(_ title: String, _ movies: [Movie]) -> some View {
-        if !movies.isEmpty { row(title) { ForEach(movies) { MovieLink(movie: $0).frame(width: 122).rowDepth() } } }
+        if !movies.isEmpty { row(title) { ForEach(movies) { MovieLink(movie: $0).frame(width: 134).rowDepth(0.35) } } }
     }
     @ViewBuilder private func showShelf(_ title: String, _ shows: [Show]) -> some View {
-        if !shows.isEmpty { row(title) { ForEach(shows) { ShowLink(show: $0).frame(width: 122).rowDepth() } } }
+        if !shows.isEmpty { row(title) { ForEach(shows) { ShowLink(show: $0).frame(width: 134).rowDepth(0.35) } } }
     }
     private func row(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(spacing: 10) {
@@ -194,98 +160,6 @@ struct HomeView: View {
             }
         }
         .padding(.top, 6)
-    }
-}
-
-/// The large carousel at the top: cards turn like pages of a cube, over a blurred copy of the current poster.
-struct Billboard: View {
-    let movies: [Movie]
-    @Environment(AppModel.self) private var app
-    @Environment(PlayerSession.self) private var player
-    @State private var current: Int?
-
-    var body: some View {
-        let shown = movies.first { $0.id == current } ?? movies.first
-        VStack(spacing: 14) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 14) {
-                    ForEach(movies) { movie in
-                        NavigationLink(value: movie) { card(movie) }.buttonStyle(.plain)
-                            .containerRelativeFrame(.horizontal) { width, _ in min(width - 18, 460) }
-                            .rowDepth(1.25)
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $current)
-            .safeAreaPadding(.horizontal, 28)
-            .frame(height: 500)
-            .scrollClipDisabled()
-            HStack(spacing: 6) {
-                ForEach(movies) { m in
-                    Capsule().fill(m.id == shown?.id ? TA.accent : .white.opacity(0.25)).frame(width: m.id == shown?.id ? 20 : 6, height: 6)
-                }
-            }
-            .animation(.smooth, value: current).accessibilityHidden(true)
-        }
-        .background {
-            RemoteImage(link: shown?.poster).blur(radius: 60).opacity(0.45).padding(-40).allowsHitTesting(false)
-                .mask(LinearGradient(colors: [.clear, .black, .black, .clear], startPoint: .top, endPoint: .bottom))
-        }
-    }
-
-    private func card(_ movie: Movie) -> some View {
-        DepthCard(link: movie.poster) {
-            VStack(spacing: 12) {
-                Text(movie.name).font(.ta(.title, .bold)).lineLimit(2).multilineTextAlignment(.center).shadow(radius: 8)
-                HStack(spacing: 8) {
-                    if movie.rating > 0 {
-                        Image(systemName: "star.fill").foregroundStyle(TA.star)
-                        Text(movie.rating, format: .number.precision(.fractionLength(1)))
-                    }
-                    if let category = app.movies.snapshot.categories.first(where: { $0.id == movie.categoryID }) { Text(category.name).lineLimit(1) }
-                }
-                .font(.ta(.subheadline, .semibold)).foregroundStyle(TA.text.opacity(0.85))
-                GlassGroup {
-                    HStack(spacing: 12) {
-                        Button { player.play(movie.playItem(), app: app) } label: { PrimaryLabel(title: L("تشغيل", "Play"), icon: "play.fill") }
-                        FavoriteButton(kind: .movie, id: movie.id)
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-            .foregroundStyle(TA.text).padding(16)
-            .glass(RoundedRectangle(cornerRadius: 26, style: .continuous), tint: TA.ground.opacity(0.35), clear: true)
-            .padding(10)
-        }
-    }
-}
-
-/// The ten best rated, with a large number standing behind each poster.
-struct TopTen: View {
-    let movies: [Movie]
-    var body: some View {
-        if movies.count >= 5 {
-            VStack(spacing: 10) {
-                SectionTitle(title: L("أفضل 10 تقييمًا في اشتراكك", "Top 10 rated in your subscription"))
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 6) {
-                        ForEach(Array(movies.enumerated()), id: \.element.id) { index, movie in
-                            HStack(alignment: .bottom, spacing: -20) {
-                                Text(verbatim: "\(index + 1)").font(.system(size: 132, weight: .black, design: .rounded)).tracking(-12)
-                                    .foregroundStyle(LinearGradient(colors: [TA.accent, TA.indigo.opacity(0.35)], startPoint: .top, endPoint: .bottom))
-                                    .fixedSize().frame(height: 120, alignment: .bottom).accessibilityHidden(true)
-                                MovieLink(movie: movie, showsTitle: false).frame(width: 118).shadow(color: .black.opacity(0.6), radius: 10)
-                            }
-                            .rowDepth(0.8)
-                        }
-                    }
-                    .padding(.horizontal, 18)
-                }
-            }
-            .padding(.top, 6)
-        }
     }
 }
 

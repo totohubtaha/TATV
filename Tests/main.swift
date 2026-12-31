@@ -58,6 +58,21 @@ var junk = Data([0x30, 0xFF, 0xFF, 0xFF, 0xFF, 0x01]); check(MQTT.parse(&junk) =
 let code = RoomCode.random()
 check(RoomCode.clean("تعال! الكود: \(RoomCode.pretty(code).lowercased())") == code && RoomCode.clean("ABCD-EFGH") == nil, "room code in an invitation")
 check(RoomMatch.find("crystal  NIGHT", id: 1, sameProvider: false, in: movies)?.id == 500 && RoomMatch.find("x", id: 501, sameProvider: true, in: movies)?.id == 501 && RoomMatch.find("nope", id: 501, sameProvider: false, in: movies) == nil, "title matching")
+// Recording
+let master = HLSPlaylist("#EXTM3U\n#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=9,BANDWIDTH=100\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900\nhigh.m3u8\n", base: URL(string: "http://h/a/b.m3u8?t=1")!)
+check(master?.variant?.absoluteString == "http://h/a/high.m3u8", "best quality chosen")
+check(HLSPlaylist("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:4,\ns.ts", base: URL(string: "http://h/")!)?.unsupported == true && HLSPlaylist("<html>", base: URL(string: "http://h/")!) == nil, "encrypted and wrong lists refused")
+func record(_ id: Int, _ seconds: Double) async throws -> CaptureFile {
+    let file = try CaptureFile(url: URL(fileURLWithPath: "rec\(id).ts"))
+    let job = Task { try await LiveCapture(sources: good.sources(for: PlayItem(kind: .live, streamID: id, title: "x")).map(\.url), file: file).run() }
+    try await Task.sleep(nanoseconds: UInt64(seconds * 1e9)); job.cancel(); _ = await job.result
+    return file
+}
+async let rolling = record(2, 30); async let dropping = record(4, 30)
+let (r2, r4) = try await (rolling, dropping)
+print("recorded \(r2.seconds)s \(r2.bytes) and \(r4.seconds)s \(r4.bytes)")
+check(r2.seconds > 25 && r2.seconds < 45, "records a moving playlist"); check(r4.seconds > 18 && r4.seconds < 32, "records a stream that drops")
+check(r2.byte(secondsBack: 10) > 0 && r2.byte(secondsBack: 10) % 188 == 0 && r2.byte(secondsBack: 999) == 0, "joins a few seconds back")
 // Large catalogue
 let many = try JSONSerialization.data(withJSONObject: (1...60000).map { ["stream_id": $0, "name": "Movie Title \($0)", "category_id": "\($0 % 90)", "stream_icon": "http://x/\($0).jpg"] as [String: Any] })
 let t0 = Date(); let big = CatalogSnapshot<Movie>(categories: Data("[]".utf8), items: many); let t1 = Date()

@@ -18,7 +18,7 @@ struct TATVApp: App {
                 .environment(player)
                 .environment(room)
                 .environment(lock)
-                .task { room.attach(app: app, player: player) }
+                .task { room.attach(app: app, player: player); Recorder.shared.attach(app: app, player: player) }
                 .font(.ta(.body))
                 .environment(\.locale, AppLanguage.current.locale)
                 .environment(\.layoutDirection, AppLanguage.current == .arabic ? .rightToLeft : .leftToRight)
@@ -38,6 +38,7 @@ struct RootView: View {
     @Environment(WatchRoom.self) private var room
     @Environment(\.scenePhase) private var phase
     private var reminders: Reminders { .shared }
+    private var recorder: Recorder { .shared }
 
     var body: some View {
         // The content stays in place while locked, so Picture in Picture keeps running. A separate window covers open sheets.
@@ -51,6 +52,14 @@ struct RootView: View {
             }
             .onChange(of: lock.locked, initial: true) { LockWindow.show(lock) }
             .onChange(of: reminders.opened) { openReminder() }
+            .alert(L("التسجيل شغال", "Recording in progress"), isPresented: Binding(get: { recorder.conflict != nil }, set: { if !$0 { recorder.conflict = nil } }), presenting: recorder.conflict) { item in
+                Button(L("أوقف التسجيل وشغّل", "Stop recording and play"), role: .destructive) {
+                    recorder.stop()
+                    // Give the provider a moment to see that the connection has closed.
+                    Task { try? await Task.sleep(for: .milliseconds(800)); player.play(item, app: app) }
+                }
+                Button(L("كمّل التسجيل", "Keep recording"), role: .cancel) {}
+            } message: { _ in Text(L("اشتراكك يسمح باتصال واحد. إذا شغّلت شيئًا ثانيًا يتوقف التسجيل، والجزء المسجّل ينحفظ.", "Your subscription allows one connection. Playing something else stops the recording. What's been recorded is kept.")) }
             .onAppear { app.beforeSwitch = { player.close() } }
             .onChange(of: app.choosing) { openReminder() }
             .onChange(of: app.profile.name, initial: true) { old, new in
@@ -83,7 +92,7 @@ struct RootView: View {
     }
 }
 
-enum AppTab: String { case home, live, movies, shows, search }
+enum AppTab: String { case home, live, library, search }
 
 struct MainTabs: View {
     @State private var tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "startTab") ?? "") ?? .home
@@ -92,10 +101,9 @@ struct MainTabs: View {
         if #available(iOS 18.0, *) {
             // On iOS 26 the system draws the search tab as its own glass button.
             TabView(selection: $tab) {
-                Tab(L("الرئيسية", "Home"), systemImage: "house.fill", value: AppTab.home) { HomeView(tab: $tab) }
+                Tab(L("الرئيسية", "Home"), systemImage: "house.fill", value: AppTab.home) { HomeView() }
                 Tab(L("مباشر", "Live"), systemImage: "tv.fill", value: AppTab.live) { LiveView() }
-                Tab(L("أفلام", "Movies"), systemImage: "film.fill", value: AppTab.movies) { MoviesView() }
-                Tab(L("مسلسلات", "Series"), systemImage: "play.rectangle.on.rectangle.fill", value: AppTab.shows) { ShowsView() }
+                Tab(L("المكتبة", "Library"), systemImage: "books.vertical.fill", value: AppTab.library) { LibraryView() }
                 Tab(L("بحث", "Search"), systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
             }
             .minimizingTabBar()
@@ -103,10 +111,9 @@ struct MainTabs: View {
     }
     private var older: some View {
         TabView(selection: $tab) {
-            HomeView(tab: $tab).tabItem { Label(L("الرئيسية", "Home"), systemImage: "house.fill") }.tag(AppTab.home)
+            HomeView().tabItem { Label(L("الرئيسية", "Home"), systemImage: "house.fill") }.tag(AppTab.home)
             LiveView().tabItem { Label(L("مباشر", "Live"), systemImage: "tv.fill") }.tag(AppTab.live)
-            MoviesView().tabItem { Label(L("أفلام", "Movies"), systemImage: "film.fill") }.tag(AppTab.movies)
-            ShowsView().tabItem { Label(L("مسلسلات", "Series"), systemImage: "play.rectangle.on.rectangle.fill") }.tag(AppTab.shows)
+            LibraryView().tabItem { Label(L("المكتبة", "Library"), systemImage: "books.vertical.fill") }.tag(AppTab.library)
             SearchView().tabItem { Label(L("بحث", "Search"), systemImage: "magnifyingglass") }.tag(AppTab.search)
         }
         .minimizingTabBar()
@@ -123,6 +130,7 @@ enum TestHooks {
         case "movie": app.movies.snapshot.items.first.map { m in AnyView(NavigationStack { MovieDetail(movie: m) }) }
         case "settings": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { SettingsView() })
         case "editor": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { ProfileEditor(profile: app.profile, isNew: false) })
+        case "record": app.live.snapshot.items.first.map { c in AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { RecordSheet(channel: c.playItem) }) }
         case "downloads": AnyView(NavigationStack { DownloadsView() })
         case "guide": app.live.snapshot.items.first.map { c in AnyView(NavigationStack { GuideView(channel: c) }) }
         default: nil
@@ -153,6 +161,50 @@ enum TestHooks {
         NSLog("TEST profiles apart=%d back=%d saved=%d", apart ? 1 : 0, back ? 1 : 0, saved ? 1 : 0)
         app.choosing = true
     }
+    /// "watch" records the channel on screen, "one" does the same with a single connection, "library" fills the recordings page.
+    private static func record(_ kind: String, _ app: AppModel, _ player: PlayerSession) async {
+        let recorder = Recorder.shared
+        recorder.attach(app: app, player: player)
+        func nap(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+        func log(_ what: String) {
+            NSLog("TEST record %@ seconds=%.1f bytes=%lld active=%d item=%@ phase=%@ position=%.1f phone=%d", what, recorder.seconds, recorder.bytes, recorder.active == nil ? 0 : 1, player.item?.title ?? "none", "\(player.phase)", player.position, player.playsFromPhone ? 1 : 0)
+        }
+        guard let channel = app.live.snapshot.byID[2]?.playItem else { NSLog("TEST record no channel"); return }
+        if kind == "library" {
+            for (id, title) in [(2, "مباراة الجمعة"), (4, "ملخص الجولة")] {
+                guard let c = app.live.snapshot.byID[id]?.playItem else { continue }
+                recorder.start(c, title: title, until: nil)
+                await nap(id == 2 ? 16 : 14)
+                recorder.stop()
+                await nap(3)
+            }
+            if let c = app.live.snapshot.items.first, let next = (try? await app.client?.fullEPG(c.id))?.first(where: { $0.start > .now }) { await recorder.togglePlan(next, c) }
+            NSLog("TEST library entries=%d pictures=%d plans=%d", app.recordings.count, app.recordings.filter { FileManager.default.fileExists(atPath: $0.picture.path) }.count, recorder.plans.count)
+            return
+        }
+        if kind == "one" { app.testSingle() }
+        player.play(channel, queue: app.live.snapshot.items.map(\.playItem), app: app)
+        await nap(8)
+        log("before")
+        recorder.start(channel, title: "مباراة الجمعة", until: nil)
+        for _ in 0..<(kind == "background" ? 60 : 22) { await nap(1); log("during") }
+        if kind == "background" { return }
+        recorder.mark()
+        NSLog("TEST record relayed=%d blocked=%d", recorder.relaySource(for: channel) == nil ? 0 : 1, app.movies.snapshot.items.first.map { recorder.blocks($0.playItem()) } == true ? 1 : 0)
+        if kind == "hold" { return }
+        player.replay(12)
+        for _ in 0..<5 { await nap(1); log("replay") }
+        player.returnToLive()
+        for _ in 0..<6 { await nap(1); log("live") }
+        recorder.stop()
+        for _ in 0..<8 { await nap(1); log("after") }
+        guard let saved = app.recordings.first else { NSLog("TEST record nothing saved"); return }
+        player.play(saved.playItem, app: app, startAt: 10)
+        for _ in 0..<7 { await nap(1); log("saved") }
+        NSLog("TEST record length=%.1f saved=%.1f marks=%d picture=%d", player.duration, saved.seconds, saved.marks.count, FileManager.default.fileExists(atPath: saved.picture.path) ? 1 : 0)
+        player.seek(to: 25)
+        for _ in 0..<6 { await nap(1); log("sought") }
+    }
     static func run(app: AppModel, player: PlayerSession, room: WatchRoom) async {
         let d = UserDefaults.standard
         guard let server = d.string(forKey: "testServer") else { return }
@@ -182,6 +234,14 @@ enum TestHooks {
             if file != nil { player.play(m.playItem(), app: app) }
             for _ in 0..<8 { try? await Task.sleep(for: .seconds(1)); NSLog("TEST offline phase=%@ position=%.1f", "\(player.phase)", player.position) }
             player.close()
+            return
+        }
+        if let kind = d.string(forKey: "testRecord") { await record(kind, app, player); return }
+        if d.string(forKey: "testPlay") == "next" {
+            guard let show = app.shows.snapshot.items.first, let info = try? await app.client?.showInfo(show.id) else { return }
+            let items = info.seasons.flatMap(\.episodes).map(show.playItem)
+            player.play(items[0], queue: items, app: app, startAt: 12)
+            for _ in 0..<32 { try? await Task.sleep(for: .seconds(1)); NSLog("TEST next item=%@ counting=%d phase=%@", player.item?.subtitle ?? "none", player.upNext == nil ? 0 : 1, "\(player.phase)") }
             return
         }
         switch d.string(forKey: "testPlay") {

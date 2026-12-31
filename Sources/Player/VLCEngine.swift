@@ -45,6 +45,9 @@ final class VLCEngine: NSObject, PlayerEngine {
     private var live = false
     private var position = 0.0
     private var duration = 0.0
+    /// Where to start, until VLC is ready to jump there. Its own start option leaves the clock counting from zero.
+    private var startAt = 0.0
+    private var askedAt: Date?
 
     var view: UIView { surface }
     var onEvent: ((EngineEvent) -> Void)?
@@ -65,6 +68,8 @@ final class VLCEngine: NSObject, PlayerEngine {
         }
         player.drawable = surface
         player.delegate = self
+        // The default is once a second, too coarse to follow a room or to pause on a new picture.
+        player.timeChangeUpdateInterval = 0.25
     }
 
     func load(_ url: URL, startAt: Double, live: Bool) {
@@ -73,7 +78,8 @@ final class VLCEngine: NSObject, PlayerEngine {
         media.addOption(":network-caching=\(live ? 1500 : 2500)")
         media.addOption(":http-user-agent=\(XtreamClient.userAgent)")
         media.addOption(":http-reconnect")
-        if startAt > 1 { media.addOption(":start-time=\(Int(startAt))") }
+        self.startAt = live ? 0 : startAt
+        askedAt = nil
         player.media = media
         player.play()
     }
@@ -129,6 +135,14 @@ final class VLCEngine: NSObject, PlayerEngine {
         duration = (player.media?.length.value?.doubleValue ?? 0) / 1000
         // The clock moving is the most reliable proof that the stream is running.
         if !started, position > 0 { started = true; onEvent?(.playing) }
+        if startAt > 1 {
+            // Times from before the jump would overwrite the saved place, so they are held back.
+            if askedAt == nil, player.isSeekable || position > 5 { askedAt = .now; seek(to: startAt) }
+            let arrived = askedAt != nil && position > startAt - 15 && (position > 1 || startAt < 5)
+            let late = askedAt.map { Date().timeIntervalSince($0) > 15 } ?? (position > 8)
+            if !arrived && !late { return }
+            startAt = 0
+        }
         onEvent?(.time(position, duration: live ? 0 : duration))
     }
 }

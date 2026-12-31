@@ -118,6 +118,7 @@ struct ChannelRow: View {
             FavoriteButton(kind: .channel, id: channel.id, plain: true)
         }
         .padding(.vertical, 9).padding(.leading, 11).padding(.trailing, 4)
+        .overlay(alignment: .topLeading) { if Recorder.shared.isRecording(channel.playItem) { Circle().fill(TA.live).frame(width: 11, height: 11).padding(7).accessibilityLabel(L("يسجّل", "Recording")) } }
         .glassCard(24, tint: active ? TA.accent.opacity(0.25) : nil, interactive: true)
         .task {
             // Skip rows that only fly past while scrolling.
@@ -135,29 +136,26 @@ extension Catalog {
     }
 }
 
-private let posterColumns = [GridItem(.adaptive(minimum: 104, maximum: 170), spacing: 12, alignment: .top)]
+let posterColumns = [GridItem(.adaptive(minimum: 104, maximum: 170), spacing: 12, alignment: .top)]
 
 struct MoviesView: View {
     @Environment(AppModel.self) private var app
     @State private var filter = BrowseFilter.all
     var body: some View {
         let movies = app.movies.snapshot.filtered(filter, favorites: app.user.movies)
-        NavigationStack {
-            ScrollView {
-                CategoryBar(categories: app.movies.snapshot.categories, filter: $filter)
-                if movies.isEmpty { BrowseStatus(state: app.movies.state, filter: filter) }
-                LazyVGrid(columns: posterColumns, spacing: 16) {
-                    ForEach(movies) { movie in
-                        MovieLink(movie: movie).gridDepth()
-                    }
+        ScrollView {
+            CategoryBar(categories: app.movies.snapshot.categories, filter: $filter)
+            if movies.isEmpty { BrowseStatus(state: app.movies.state, filter: filter) }
+            LazyVGrid(columns: posterColumns, spacing: 16) {
+                ForEach(movies) { movie in
+                    MovieLink(movie: movie).gridDepth()
                 }
-                .padding(.horizontal, 16).padding(.vertical, 8)
             }
-            .refreshable { await app.movies.refreshNow(app) }
-            .screenBackground()
-            .navigationTitle(L("الأفلام", "Movies"))
-            .mediaDestinations()
+            .padding(.horizontal, 16).padding(.vertical, 8)
         }
+        .refreshable { await app.movies.refreshNow(app) }
+        .screenBackground()
+        .navigationTitle(L("الأفلام", "Movies"))
     }
 }
 
@@ -166,22 +164,19 @@ struct ShowsView: View {
     @State private var filter = BrowseFilter.all
     var body: some View {
         let shows = app.shows.snapshot.filtered(filter, favorites: app.user.shows)
-        NavigationStack {
-            ScrollView {
-                CategoryBar(categories: app.shows.snapshot.categories, filter: $filter)
-                if shows.isEmpty { BrowseStatus(state: app.shows.state, filter: filter) }
-                LazyVGrid(columns: posterColumns, spacing: 16) {
-                    ForEach(shows) { show in
-                        ShowLink(show: show).gridDepth()
-                    }
+        ScrollView {
+            CategoryBar(categories: app.shows.snapshot.categories, filter: $filter)
+            if shows.isEmpty { BrowseStatus(state: app.shows.state, filter: filter) }
+            LazyVGrid(columns: posterColumns, spacing: 16) {
+                ForEach(shows) { show in
+                    ShowLink(show: show).gridDepth()
                 }
-                .padding(.horizontal, 16).padding(.vertical, 8)
             }
-            .refreshable { await app.shows.refreshNow(app) }
-            .screenBackground()
-            .navigationTitle(L("المسلسلات", "Series"))
-            .mediaDestinations()
+            .padding(.horizontal, 16).padding(.vertical, 8)
         }
+        .refreshable { await app.shows.refreshNow(app) }
+        .screenBackground()
+        .navigationTitle(L("المسلسلات", "Series"))
     }
 }
 

@@ -67,8 +67,9 @@ final class DownloadStore: NSObject {
     }
 
     func start(_ item: PlayItem, client: XtreamClient) {
-        guard item.kind == .movie || item.kind == .episode, let source = client.sources(for: item).first else { return }
-        let ext = item.ext.filter { $0.isLetter || $0.isNumber }
+        // A past programme is saved as one file, never as a playlist.
+        guard item.kind != .live, let source = client.sources(for: item).first(where: { $0.url.pathExtension != "m3u8" }) else { return }
+        let ext = item.kind == .catchup ? "ts" : item.ext.filter { $0.isLetter || $0.isNumber }
         let entry = DownloadEntry(item: item, account: client.account.id, file: UUID().uuidString + "." + (ext.isEmpty ? "mp4" : ext))
         if let old = self.entry(for: item, account: client.account.id) {
             guard old.state == .failed else { return }

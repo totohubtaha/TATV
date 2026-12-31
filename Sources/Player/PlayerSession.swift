@@ -21,6 +21,21 @@ final class PlayerSession {
     /// In a watch room only the host decides; this device repeats what the host does.
     var followsHost = false
     private(set) var interrupted = false
+    /// The live channel to go back to after watching a moment again from its recording.
+    private(set) var liveReturn: PlayItem?
+    /// The next episode, while it counts down.
+    private(set) var upNext: (item: PlayItem, at: Date)?
+    /// True for downloads and recordings, which need no connection.
+    private(set) var playsFromPhone = false
+    @ObservationIgnored private var relayed = false
+    @ObservationIgnored private var liveQueue: [PlayItem] = []
+    @ObservationIgnored private var nextTask: Task<Void, Never>?
+    @ObservationIgnored private var stall: Task<Void, Never>?
+    /// True once the clock has moved a few times. Pausing earlier can leave the screen black.
+    @ObservationIgnored private(set) var hasPicture = false
+    @ObservationIgnored private var ticks = 0
+    /// Playing for a moment only to get a picture after a jump while paused.
+    @ObservationIgnored private(set) var settling = false
     var presentation: Presentation = .hidden
     var fill = false { didSet { host.fill = fill } }
 
@@ -63,8 +78,15 @@ final class PlayerSession {
     // MARK: Control
 
     func play(_ item: PlayItem, queue: [PlayItem] = [], app: AppModel, fromStart: Bool = false, keepSize: Bool = false, startAt: Double? = nil) {
-        guard let client = app.client else { return }
+        guard app.client != nil else { return }
+        if Recorder.shared.blocks(item) {
+            // The channel list may still be closing, and only one thing can be shown at a time.
+            Task { try? await Task.sleep(for: .milliseconds(600)); Recorder.shared.conflict = item }
+            return
+        }
         saveProgress(force: true)
+        cancelNext()
+        liveReturn = nil
         self.app = app
         self.item = item
         self.queue = queue.isEmpty ? [item] : queue
@@ -75,11 +97,7 @@ final class PlayerSession {
         duration = saved?.duration ?? 0
         rate = 1
         cycles = 0
-        sources = client.sources(for: item, formats: app.info?.formats ?? [], preferVLC: UserDefaults.standard.bool(forKey: "preferVLC"))
-        if let file = DownloadStore.shared.localFile(for: item, account: client.account.id) {
-            let native = ["mp4", "m4v", "mov"].contains(file.pathExtension.lowercased())
-            sources = (native ? [PlaySource(url: file, engine: .apple)] : []) + [PlaySource(url: file, engine: .vlc)]
-        }
+        findSources()
         if item.isLive { app.record(item, position: 0, duration: 0) }
         if !(keepSize && presentation == .mini) { presentation = .full }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -97,15 +115,77 @@ final class PlayerSession {
         play(queue[next], queue: queue, app: app, keepSize: true)
     }
 
-    func retry() { cycles = 0; resumeAt = item?.isLive == true ? 0 : position; start(0) }
+    func retry() { cycles = 0; resumeAt = item?.isLive == true ? 0 : position; findSources(); start(0) }
+
+    private func findSources() {
+        guard let item, let app, let client = app.client else { return }
+        relayed = false
+        playsFromPhone = true
+        if let recording = Recorder.shared.recording(for: item) {
+            sources = [PlaySource(url: recording.file, engine: .vlc)]
+        } else if let file = DownloadStore.shared.localFile(for: item, account: client.account.id) {
+            let native = ["mp4", "m4v", "mov"].contains(file.pathExtension.lowercased())
+            sources = (native ? [PlaySource(url: file, engine: .apple)] : []) + [PlaySource(url: file, engine: .vlc)]
+        } else {
+            playsFromPhone = false
+            sources = client.sources(for: item, formats: app.info?.formats ?? [], preferVLC: UserDefaults.standard.bool(forKey: "preferVLC"))
+            if let relay = Recorder.shared.relaySource(for: item) { relayed = true; sources = [PlaySource(url: relay, engine: .vlc)] }
+        }
+    }
+
+    // MARK: Recording
+
+    /// Lets go of the connection so that a recording can take it.
+    func hold() {
+        generation += 1
+        watchdog?.cancel()
+        clearStall()
+        engine?.stop()
+        engine = nil
+        host.show(nil)
+        if inPictureInPicture { inPictureInPicture = false; presentation = .full }
+        phase = .loading
+    }
+    /// Opens the same channel again from wherever it can be watched now.
+    func rejoin() { guard item != nil else { return }; cycles = 0; resumeAt = 0; findSources(); start(0) }
+    func recordingEnded() { if relayed { Task { try? await Task.sleep(for: .milliseconds(700)); if relayed { rejoin() } } } }
+    /// Plays the last moments of the channel being recorded, then returns to the live picture.
+    func replay(_ seconds: Double = 30) {
+        guard let live = item, live.isLive, let app, let recording = Recorder.shared.current, Recorder.shared.isRecording(live) else { return }
+        let channels = queue
+        play(recording.playItem, app: app, keepSize: true, startAt: max(1, Recorder.shared.seconds - seconds))
+        liveReturn = live
+        liveQueue = channels
+    }
+    func returnToLive() {
+        guard let live = liveReturn, let app else { return }
+        play(live, queue: liveQueue, app: app, keepSize: true)
+    }
+
+    // MARK: Next episode
+
+    private func countDown() {
+        guard let i = index, queue.indices.contains(i + 1) else { return }
+        // Off screen there is nobody to press a button, so go straight on.
+        guard presentation == .full, UIApplication.shared.applicationState == .active else { step(1); return }
+        upNext = (queue[i + 1], .now.addingTimeInterval(8))
+        nextTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { self?.playNext() }
+        }
+    }
+    func playNext() { cancelNext(); step(1) }
+    func cancelNext() { nextTask?.cancel(); nextTask = nil; if upNext != nil { upNext = nil } }
 
     /// The viewer's own play button. A follower may only retry a stream that failed.
     func toggle() {
         if followsHost, phase != .failed { return }
         isPlaying ? pause() : resume()
     }
-    func pause() { wantsPlayback = false; engine?.pause() }
+    func pause() { settling = false; wantsPlayback = false; engine?.pause() }
     func resume() {
+        settling = false
+        cancelNext()
         wantsPlayback = true
         switch phase {
         case .failed: retry()
@@ -117,8 +197,18 @@ final class PlayerSession {
     }
     func seek(to seconds: Double) {
         let target = min(max(seconds, 0), max(duration - 1, 0))
+        cancelNext()
         position = target
+        // After the end there is nothing left to move in, so open it again at the new place.
+        if phase == .ended { resumeAt = target; start(sourceIndex); return }
         engine?.seek(to: target)
+        // VLC drops the picture when it jumps while paused, so it runs briefly until there is a new one.
+        if engineKind == .vlc, phase == .paused || settling {
+            settling = true
+            hasPicture = false
+            ticks = -1
+            engine?.play()
+        }
         updateNowPlaying()
     }
     func skip(_ seconds: Double) { if !followsHost, item?.isLive == false, duration > 0 { seek(to: position + seconds) } }
@@ -129,6 +219,10 @@ final class PlayerSession {
 
     func close() {
         saveProgress(force: true)
+        cancelNext()
+        clearStall()
+        liveReturn = nil
+        relayed = false
         generation += 1
         watchdog?.cancel()
         artworkTask?.cancel()
@@ -143,7 +237,7 @@ final class PlayerSession {
         presentation = .hidden
         UIApplication.shared.isIdleTimerDisabled = false
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if Recorder.shared.active != nil { Recorder.shared.stayAwake() } else { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     }
 
     func setSleep(minutes: Int?) {
@@ -165,7 +259,10 @@ final class PlayerSession {
 
     // MARK: Loading and recovery
 
+    private func clearStall() { stall?.cancel(); stall = nil }
+
     private func start(_ index: Int) {
+        clearStall()
         guard sources.indices.contains(index), let item else { phase = .failed; return }
         generation += 1
         let token = generation
@@ -175,6 +272,9 @@ final class PlayerSession {
         if inPictureInPicture { inPictureInPicture = false; presentation = .full }
         sourceIndex = index
         hasPlayed = false
+        hasPicture = false
+        ticks = 0
+        settling = false
         wantsPlayback = true
         phase = .loading
         let source = sources[index]
@@ -201,6 +301,7 @@ final class PlayerSession {
 
     private func recover() {
         guard let item else { return }
+        if relayed, !Recorder.shared.isRecording(item) { rejoin(); return }
         if !item.isLive, hasPlayed { resumeAt = position }
         // A live stream that was running just dropped: rejoin with the same source first.
         if hasPlayed, cycles < 3 {
@@ -237,6 +338,7 @@ final class PlayerSession {
     private func handle(_ event: EngineEvent) {
         switch event {
         case .playing:
+            clearStall()
             if !hasPlayed { hasPlayed = true; if rate != 1 { engine?.setRate(rate) } }
             phase = .playing
             host.refresh()
@@ -245,8 +347,21 @@ final class PlayerSession {
             phase = .paused
             saveProgress(force: true)
             updateNowPlaying()
-        case .buffering: if phase != .loading { phase = .loading }
+        case .buffering:
+            if phase != .loading { phase = .loading }
+            // A live channel frozen this long isn't coming back by itself.
+            if item?.isLive == true, hasPlayed, stall == nil {
+                let token = generation
+                stall = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(12))
+                    guard let self, !Task.isCancelled else { return }
+                    self.stall = nil
+                    if self.generation == token, self.phase == .loading, self.wantsPlayback { self.recover() }
+                }
+            }
         case .time(let time, let length):
+            if hasPlayed, time > 0, time != position { ticks += 1; hasPicture = ticks >= 3 }
+            if settling, hasPicture { pause() }
             // The first ticks after a resume can still report zero.
             if hasPlayed || time > 0 { position = time }
             if length > 0 { duration = length }
@@ -255,9 +370,11 @@ final class PlayerSession {
             saveProgress(force: false)
         case .ended:
             if item?.isLive == true { recover(); return }
+            if liveReturn != nil { returnToLive(); return }
             position = duration
             saveProgress(force: true)
-            if hasNext, !followsHost, item?.kind == .episode, UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true { step(1) } else { phase = .ended }
+            phase = .ended
+            if hasNext, !followsHost, item?.kind == .episode, UserDefaults.standard.object(forKey: "autoNext") as? Bool ?? true { countDown() }
         case .failed: recover()
         case .pictureInPicture(let active):
             inPictureInPicture = active
@@ -267,7 +384,7 @@ final class PlayerSession {
     }
 
     private func saveProgress(force: Bool) {
-        guard let item, let app, !item.isLive, duration > 0, position > 5, force || Date().timeIntervalSince(lastSaved) > 10 else { return }
+        guard let item, let app, !item.isLive, liveReturn == nil, duration > 0, position > 5, force || Date().timeIntervalSince(lastSaved) > 10 else { return }
         lastSaved = .now
         app.record(item, position: position, duration: duration)
     }

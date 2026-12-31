@@ -235,6 +235,10 @@ final class AppModel {
         loading = Task { await refresh(force: false) }
     }
 
+    #if DEBUG
+    func testSingle() { info?.maxConnections = 1 }
+    #endif
+
     func refresh(force: Bool = true) async {
         guard !Task.isCancelled, let client else { return }
         // Read these now: a refresh that outlives an account switch must never touch the new account's lists.
@@ -251,6 +255,7 @@ final class AppModel {
         accounts.removeAll { $0.id == account.id }
         AccountStore.save(accounts)
         DownloadStore.shared.removeAll(account: account.id)
+        Recorder.shared.removeAll(account: account.id)
         try? FileManager.default.removeItem(at: Self.cacheFolder(account.id))
         // After switching away, so nothing writes these files again.
         defer { for p in profiles { try? FileManager.default.removeItem(at: ProfileStore.userFile(account.id, p.id)) } }
@@ -299,6 +304,8 @@ final class AppModel {
     }
     var downloads: [DownloadEntry] { DownloadStore.shared.entries.filter { $0.account == current?.id && !isConcealed($0.item) } }
 
+    var recordings: [Recording] { Recorder.shared.entries.filter { $0.account == current?.id && !isConcealed($0.channel) } }
+
     func history(for id: String) -> HistoryEntry? { user.history.first { $0.id == id } }
     func record(_ item: PlayItem, position: Double, duration: Double) {
         user.history.removeAll { $0.id == item.id }
@@ -319,7 +326,9 @@ final class AppModel {
     var continueWatching: [HistoryEntry] {
         var seen = Set<Int>()
         return user.history.filter { entry in
-            guard entry.item.kind == .movie || entry.item.kind == .episode else { return false }
+            if entry.item.catchupStart?.hasPrefix("rec:") == true {
+                guard let recording = Recorder.shared.recording(for: entry.item), recording.done, recording.account == current?.id else { return false }
+            } else if entry.item.kind != .movie, entry.item.kind != .episode { return false }
             if let show = entry.item.showID, !seen.insert(show).inserted { return false }
             return !entry.isFinished && entry.position > 15 && !isConcealed(entry.item)
         }
