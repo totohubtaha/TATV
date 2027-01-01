@@ -165,6 +165,14 @@ struct SearchView: View {
     @State private var shows: [Show] = []
     @State private var searched = ""
 
+    @ViewBuilder private var channelHits: some View {
+        if !channels.isEmpty {
+            SectionTitle(title: L("القنوات", "Channels"))
+            ForEach(channels.prefix(8)) { c in
+                ChannelRow(channel: c) { player.play(c.playItem, queue: channels.map(\.playItem), app: app) }.padding(.horizontal, 16)
+            }
+        }
+    }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -174,12 +182,7 @@ struct SearchView: View {
                     } else if channels.isEmpty && movies.isEmpty && shows.isEmpty {
                         EmptyNote(icon: "magnifyingglass", title: L("ما لقينا شيئًا باسم «\(searched)»", "Nothing found for “\(searched)”")).padding(.top, 90)
                     }
-                    if !channels.isEmpty {
-                        SectionTitle(title: L("القنوات", "Channels"))
-                        ForEach(channels.prefix(8)) { c in
-                            ChannelRow(channel: c) { player.play(c.playItem, queue: channels.map(\.playItem), app: app) }.padding(.horizontal, 16)
-                        }
-                    }
+                    if !Brand.cinema { channelHits }
                     if !movies.isEmpty {
                         SectionTitle(title: L("الأفلام", "Movies"))
                         LazyVGrid(columns: posterColumns, spacing: 16) {
@@ -194,6 +197,7 @@ struct SearchView: View {
                         }
                         .padding(.horizontal, 16)
                     }
+                    if Brand.cinema { channelHits }
                 }
                 .padding(.vertical, 12)
             }

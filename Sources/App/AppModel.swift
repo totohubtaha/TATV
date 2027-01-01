@@ -353,6 +353,11 @@ final class AppModel {
             return !entry.isFinished && entry.position > 15 && !isConcealed(entry.item)
         }
     }
+    /// The last episode started, or the one after it when it was finished.
+    func nextUp(_ show: Show, _ items: [PlayItem]) -> PlayItem? {
+        guard let last = user.history.first(where: { $0.item.showID == show.id }), let i = items.firstIndex(where: { $0.id == last.id }) else { return items.first }
+        return last.isFinished && i + 1 < items.count ? items[i + 1] : items[i]
+    }
     var recentChannels: [Channel] {
         user.history.lazy.filter { $0.item.isLive }.compactMap { self.live.snapshot.byID[$0.item.streamID] }.prefix(15).map { $0 }
     }

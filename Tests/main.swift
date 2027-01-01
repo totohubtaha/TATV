@@ -78,6 +78,14 @@ sift = ChannelFilter(); sift.order = .name; check(book.entries(sift).map(\.title
 sift.order = .watched; check(book.entries(sift, plays: [107: 3, 33: 1]).prefix(2).map(\.id) == [109, 33], "most watched first: \(book.entries(sift, plays: [107: 3, 33: 1]).prefix(2).map(\.id))")
 sift.merge = false; check(book.entries(sift).count == 64, "unmerged")
 check((try? JSONDecoder().decode(ChannelFilter.self, from: JSONEncoder().encode(sift))) == sift && (try? JSONDecoder().decode(ChannelFilter.self, from: Data(#"{"tongues":["martian"],"archive":true}"#.utf8)))?.archive == true, "filter is kept")
+// Names of films
+for (raw, want) in [("AR - Dune: Part Two (2024) [4K]", "Dune: Part Two"), ("1917", "1917"), ("Blade Runner 2049", "Blade Runner 2049"), ("Heat - 1995", "Heat"), ("EN| The Matrix (MULTI SUB) FHD", "The Matrix"), ("It (2017)", "It"),
+                    ("الفيل الأزرق 2 (2019)", "الفيل الأزرق 2"), ("Mission (Impossible)", "Mission (Impossible)"), ("4K", "4K"), ("Us (2019) مترجم", "Us"), ("WALL·E", "WALL·E"), ("صمت البحر", "صمت البحر")] {
+    check(Titles.clean(raw) == want, "title \(raw): \(Titles.clean(raw))")
+}
+check(Titles.genres("Action & Adventure, Drama / Sci-Fi", arabic: true) == ["أكشن", "مغامرة", "دراما"] && Titles.genres(nil, arabic: true).isEmpty, "genres")
+check(Titles.isAnime("VOD | أنمي مترجم") && Titles.isAnime("ANIME") && !Titles.isAnime("Animation"), "anime sections")
+check(Titles.sharper("https://image.tmdb.org/t/p/w600_and_h900_bestv2/a.jpg", wide: false) == "https://image.tmdb.org/t/p/w780/a.jpg" && Titles.sharper("http://x/a.jpg", wide: true) == "http://x/a.jpg", "sharper pictures")
 // Football
 func side(_ id: String, _ name: String, _ home: String, _ score: String = "") -> String { #"{"homeAway":"\#(home)"\#(score),"team":{"id":"\#(id)","displayName":"\#(name)","logos":[{"href":"d","rel":["full","dark"]},{"href":"n","rel":["full","default"]}]}}"# }
 let games = FootballFeed.matches(Data(("{\"events\":[{\"id\":\"9\",\"date\":\"2027-01-07T17:00Z\",\"league\":{\"slug\":\"ksa.1\"},\"competitions\":[{\"status\":{\"displayClock\":\"63'\",\"type\":{\"name\":\"STATUS_IN_PROGRESS\",\"state\":\"in\"}},\"competitors\":["

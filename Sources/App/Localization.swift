@@ -15,4 +15,15 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     var locale: Locale { Locale(identifier: self == .arabic ? "ar@numbers=latn" : "en") }
 }
 
+/// The two apps built from this code. CINEMA is set only for the films and series one.
+enum Brand {
+    #if CINEMA
+    static let name = "TA Cinema"
+    static let cinema = true
+    #else
+    static let name = "TA TV"
+    static let cinema = false
+    #endif
+}
+
 func L(_ ar: String, _ en: String) -> String { AppLanguage.current == .arabic ? ar : en }

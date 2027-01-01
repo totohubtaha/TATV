@@ -1,11 +1,12 @@
 #!/bin/bash
 # Runs the app in a simulator against the mock panel, one launch per screen. Each part runs on its own machine.
 set -u
-PART=${1:?screens, playback, record or room}
+PART=${1:?screens, playback, record, room or cinema}
+NAME=${NAME:-TATV}; ID=${ID:-app.taplus.tatv}
 say() { echo "$(date +%T) $*"; }
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; } # macOS has no timeout command
 mkdir -p shots
-APP=$(find build-sim/Build/Products -name TATV.app -type d | head -1); ID=app.taplus.tatv
+APP=$(find build-sim/Build/Products -name "$NAME.app" -type d | head -1)
 UDID=$(xcrun simctl list devices available -j | python3 -c '
 import json,sys
 d=json.load(sys.stdin)["devices"]
@@ -17,7 +18,7 @@ limit 120 xcrun simctl install "$UDID" "$APP"; say installed
 shot() { # name, seconds, launch arguments
   local name=$1 wait=$2; shift 2
   # If the old copy is still open, a launch only brings it back and the new arguments are ignored.
-  for _ in 1 2 3; do limit 60 xcrun simctl terminate "$UDID" $ID 2>/dev/null; pgrep -f "TATV.app/TATV" >/dev/null || break; sleep 3; done
+  for _ in 1 2 3; do limit 60 xcrun simctl terminate "$UDID" $ID 2>/dev/null; pgrep -f "$NAME.app/$NAME" >/dev/null || break; sleep 3; done
   limit 150 xcrun simctl launch --stdout="$PWD/shots/$name.log" --stderr="$PWD/shots/$name.log" "$UDID" $ID -language ar "$@" || say "launch problem: $name"
   # Slow machines need longer to open the app, so the clock starts once its lists are ready.
   case "$*" in *testServer*) for _ in $(seq 1 45); do grep -q "TEST live=" "shots/$name.log" 2>/dev/null && break; sleep 1; done;; esac
@@ -54,6 +55,23 @@ python3 Tests/pack_font.py "/System/Library/Fonts/Supplemental/Arial Unicode.ttf
 shot font 10 $S -startTab home -testFont "$PWD/shots/test.dat"; rm -f shots/test.dat
 # Last, because every launch after this asks who is watching.
 shot profiles 16 $S -testProfiles 1
+;;
+cinema)
+shot c-login 8
+shot c-home 20 $S -startTab home
+shot c-home2 18 $S -startTab home -testScroll 1
+shot c-movies 16 $S -testShelf movies
+shot c-more 12 $S -testShelf more
+shot c-live 14 $S -testShelf live
+shot c-movie 14 $S -testOpen movie
+shot c-show 14 $S -testOpen show
+shot c-search 9 $S -startTab search
+shot c-play 24 $S -testPlay mp4 -testControls 1
+shot c-next 16 $S -testPlay next
+shot c-resume 16 $S -startTab home
+shot c-list 9 $S -startTab library
+shot c-english 16 $S -startTab home -language en
+shot c-profiles 18 $S -testProfiles 1
 ;;
 playback)
 shot play-live 25 $S -testPlay live
@@ -93,6 +111,11 @@ xcrun simctl terminate "$UDID" $ID 2>/dev/null
 cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
 grep -hE "TEST|Fatal|error" shots/*.log | tail -80
 case $PART in
+cinema)
+grep -qE "TEST item=.* phase=playing position=([1-9]|0\.[5-9])" shots/c-play.log && echo "PASS plays a film" || { echo "FAIL plays a film"; bad=1; }
+grep -q "TEST next .*counting=1" shots/c-next.log && echo "PASS next episode" || { echo "FAIL next"; bad=1; }
+grep -q "TEST profiles apart=1 back=1 saved=1" shots/c-profiles.log && echo "PASS profiles" || { echo "FAIL profiles"; bad=1; }
+;;
 screens)
 grep -h "TEST team" shots/*.log
 grep -qE "TEST team=Real Madrid .*sure=beIN SPORTS 2 usual=[1-9].* crests=1" shots/live-team.log && echo "PASS finds the match's channel" || { echo "FAIL match channel"; bad=1; }

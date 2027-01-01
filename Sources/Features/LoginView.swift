@@ -21,7 +21,7 @@ struct LoginView: View {
                 Image("Mark").resizable().scaledToFit().frame(height: adding ? 110 : 160)
                     .shadow(color: TA.indigo.opacity(0.9), radius: 40)
                     .accessibilityHidden(true)
-                Text(verbatim: "TA TV").font(.ta(.largeTitle, .bold)).padding(.top, 14)
+                Text(verbatim: Brand.name).font(.ta(.largeTitle, .bold)).padding(.top, 14)
                 Text(L("أدخل بيانات اشتراكك وابدأ المشاهدة", "Enter your subscription details to start watching"))
                     .font(.ta(.subheadline)).foregroundStyle(TA.muted).multilineTextAlignment(.center).padding(.bottom, 28)
 

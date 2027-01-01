@@ -421,7 +421,7 @@ final class PlayerSession {
         remote.skipBackwardCommand.isEnabled = !item.isLive
         var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
         info[MPMediaItemPropertyTitle] = item.title
-        info[MPMediaItemPropertyArtist] = item.subtitle.isEmpty ? "TA TV" : item.subtitle
+        info[MPMediaItemPropertyArtist] = item.subtitle.isEmpty ? Brand.name : item.subtitle
         info[MPNowPlayingInfoPropertyIsLiveStream] = item.isLive
         info[MPMediaItemPropertyPlaybackDuration] = item.isLive ? nil : duration
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position

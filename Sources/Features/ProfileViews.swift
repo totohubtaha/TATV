@@ -9,6 +9,8 @@ struct ProfileAvatar: View {
 }
 
 struct AvatarFace: View {
+    /// Round in TA TV, a soft square in the films app.
+    static func shape(_ size: CGFloat) -> RoundedRectangle { RoundedRectangle(cornerRadius: Brand.cinema ? size * 0.24 : size / 2, style: .continuous) }
     let photo: UIImage?
     let avatar: Int
     let size: CGFloat
@@ -20,8 +22,8 @@ struct AvatarFace: View {
                     .overlay { Image(systemName: face.symbol).resizable().scaledToFit().foregroundStyle(.white).frame(width: size * 0.46, height: size * 0.46).shadow(color: .black.opacity(0.3), radius: size * 0.04, y: size * 0.02) }
             }
         }
-        .frame(width: size, height: size).clipShape(Circle())
-        .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: max(1, size / 90)))
+        .frame(width: size, height: size).clipShape(Self.shape(size))
+        .overlay(Self.shape(size).strokeBorder(.white.opacity(Brand.cinema ? 0.12 : 0.25), lineWidth: max(1, size / 90)))
         .accessibilityHidden(true)
     }
 }
@@ -133,7 +135,7 @@ struct ProfileEditor: View {
                             ForEach(Avatar.all.indices, id: \.self) { i in
                                 let on = photo == nil && profile.avatar == i
                                 Button { profile.avatar = i; if photo != nil { photo = nil; photoChanged = true } } label: {
-                                    AvatarFace(photo: nil, avatar: i, size: 50).padding(3).overlay(Circle().strokeBorder(on ? TA.accent : .clear, lineWidth: 3))
+                                    AvatarFace(photo: nil, avatar: i, size: 50).padding(3).overlay(AvatarFace.shape(56).strokeBorder(on ? TA.accent : .clear, lineWidth: 3))
                                 }
                                 .buttonStyle(PressStyle()).accessibilityLabel(L("رمز \(i + 1)", "Avatar \(i + 1)")).accessibilityAddTraits(on ? .isSelected : [])
                             }

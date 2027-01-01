@@ -85,12 +85,25 @@ struct RootView: View {
         .animation(.smooth(duration: 0.35), value: app.current?.id)
         .animation(.smooth(duration: 0.35), value: app.choosing)
     }
+    @ViewBuilder private var profiles: some View {
+        #if CINEMA
+        CinemaProfiles()
+        #else
+        ProfilesView()
+        #endif
+    }
     @ViewBuilder private var main: some View {
         if let account = app.current {
-            if app.choosing { ProfilesView() } else { MainTabs().id("\(account.id)|\(app.profile.id)") }
+            if app.choosing { profiles } else { AppTabs().id("\(account.id)|\(app.profile.id)") }
         } else { LoginView() }
     }
 }
+
+#if CINEMA
+typealias AppTabs = CinemaTabs
+#else
+typealias AppTabs = MainTabs
+#endif
 
 enum AppTab: String { case home, live, library, search }
 
@@ -127,7 +140,8 @@ enum TestHooks {
     static func page(_ app: AppModel) -> AnyView? {
         switch UserDefaults.standard.string(forKey: "testOpen") {
         case "themes": AnyView(NavigationStack { ThemePicker() })
-        case "movie": app.movies.snapshot.items.first.map { m in AnyView(NavigationStack { MovieDetail(movie: m) }) }
+        case "movie": app.movies.snapshot.items.first.map { m in AnyView(NavigationStack { FilmPage(movie: m) }) }
+        case "show": app.shows.snapshot.items.first.map { s in AnyView(NavigationStack { SeriesPage(show: s) }) }
         case "settings": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { SettingsView() })
         case "editor": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { ProfileEditor(profile: app.profile, isNew: false) })
         case "record": app.live.snapshot.items.first.map { c in AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { RecordSheet(channel: c.playItem) }) }

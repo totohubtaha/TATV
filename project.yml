@@ -44,3 +44,35 @@ targets:
         UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+  Cinema:
+    type: application
+    platform: iOS
+    sources: [Sources, Cinema]
+    dependencies:
+      - package: VLCKitSPM
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.taplus.cinema
+        ASSETCATALOG_COMPILER_APPICON_NAME: CinemaIcon
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) CINEMA"
+        MARKETING_VERSION: "1.0.0"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: Generated/Cinema.plist
+      properties:
+        CFBundleDisplayName: TA Cinema
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: ar
+        CFBundleLocalizations: [ar, en]
+        UILaunchScreen: { UIColorName: Ground, UIImageName: LaunchMark }
+        UIBackgroundModes: [audio]
+        UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
+        # Providers' servers are commonly plain http.
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
+        NSFaceIDUsageDescription: "لفتح التطبيق وحماية الأقسام المخفية. To unlock the app and protect hidden sections."
+        NSLocalNetworkUsageDescription: "للاتصال بسيرفر أو جهاز عرض على شبكتك. To reach a server or display on your network."
+        UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

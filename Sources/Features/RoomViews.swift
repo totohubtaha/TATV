@@ -53,7 +53,7 @@ struct RoomSheet: View {
                     HStack {
                         Text(RoomCode.pretty(current)).font(.title3.bold().monospaced()).textSelection(.enabled).minimumScaleFactor(0.7).lineLimit(1)
                         Spacer()
-                        ShareLink(item: L("تعال نشاهد سوا على TA TV! كود الغرفة: \(RoomCode.pretty(current))", "Watch with me on TA TV! Room code: \(RoomCode.pretty(current))")) {
+                        ShareLink(item: L("تعال نشاهد سوا على \(Brand.name)! كود الغرفة: \(RoomCode.pretty(current))", "Watch with me on \(Brand.name)! Room code: \(RoomCode.pretty(current))")) {
                             Label(L("دعوة", "Invite"), systemImage: "square.and.arrow.up")
                         }
                     }

@@ -9,7 +9,7 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
 BASE = f"http://127.0.0.1:{PORT}"
 USER, PASS = "demo", "p@ss/1"
 CATS = {"live": ["عام | General", "رياضة | Sports", "أخبار | News", "أطفال | Kids", "AR | beIN SPORTS", "AR | قنوات عامة", "UK | Sports"],
-        "vod": ["أفلام عربية", "Action", "Drama", "4K"], "series": ["مسلسلات عربية", "Sci-Fi", "Comedy"]}
+        "vod": ["أفلام عربية", "Action", "Drama", "أنمي | Anime"], "series": ["مسلسلات عربية", "Sci-Fi", "Comedy"]}
 MOVIES = ["Crystal Night", "ليل الكريستال", "Blue Harbor", "The Quiet Signal", "مدينة الضوء", "Northern Line",
           "Paper Moons", "Glass Garden", "صمت البحر", "Second Orbit", "Afterglow", "Velvet Static"]
 SHOWS = ["Deep Signal", "حارة القمر", "Orbit Nine", "Low Tide", "بيت الريح", "Night Shift"]
@@ -79,10 +79,10 @@ def api(q):
                  "rating": str(round(5 + (i * 7 % 45) / 10, 1)), "added": str(now - i * 5000), "container_extension": "mkv" if i % 2 else "mp4"} for i in range(48)]
     if a == "get_series":
         return [{"series_id": 900 + i, "name": SHOWS[i % 6] + ("" if i < 6 else " II"), "cover": img(i + 50), "category_id": i % 3 + 1, "plot": "قصة مشوقة.",
-                 "rating": 7.5, "last_modified": str(now - i * 900), "backdrop_path": [img(i + 50)]} for i in range(12)]
+                 "rating": 7.5, "last_modified": str(now - i * 900), "backdrop_path": [img(i + 50, "b")], "genre": "Drama & Mystery"} for i in range(12)]
     if a == "get_vod_info":
-        i = int(q["vod_id"]); return {"info": {"plot": "في مدينة لا تنام، إشارة غامضة تغيّر كل شيء.", "genre": "Drama", "cast": "A. Stone, B. Reed", "releasedate": "2026-02-01",
-                "duration_secs": 24, "backdrop_path": [img(i)]}, "movie_data": {"container_extension": "mp4" if i % 2 == 0 else "mkv"}}
+        i = int(q["vod_id"]); return {"info": {"plot": "في مدينة لا تنام، إشارة غامضة تغيّر كل شيء.", "genre": "Action, Drama, Mystery", "cast": "A. Stone, B. Reed", "releasedate": "2026-02-01",
+                "duration_secs": 24, "backdrop_path": [img(i, "b")]}, "movie_data": {"container_extension": "mp4" if i % 2 == 0 else "mkv"}}
     if a == "get_series_info":
         return {"info": {"plot": "قصة مشوقة عن فريق صغير وليلة طويلة.", "backdrop_path": []}, "episodes": {str(s): [
             {"id": str(s * 100 + e), "episode_num": e, "title": f"الحلقة {e}", "season": s, "container_extension": "mp4", "info": {"duration_secs": 24}} for e in (2, 1, 3)] for s in (1, 2)}}
@@ -117,7 +117,9 @@ class H(BaseHTTPRequestHandler):
         if p == "/player_api.php":
             return self.send(json.dumps(api({k: v[0] for k, v in parse_qs(u.query).items()})).encode(), "application/json")
         if p.startswith("/img/"):
-            _, _, shape, n = p.split("/"); key = (shape, int(n[:-4]))
+            _, _, shape, n = p.split("/")
+            if shape in "pb": return self.send(open(os.path.join(HERE, "art", f"{shape}{int(n[:-4]) % 18}.jpg"), "rb").read(), "image/jpeg")
+            key = (shape, int(n[:-4]))
             if key not in CACHE: CACHE[key] = png(key[1], *((160, 160) if shape == "s" else (200, 300)))
             return self.send(CACHE[key], "image/png")
         parts = [unquote(x) for x in p.split("/")[1:]]

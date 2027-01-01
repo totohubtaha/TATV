@@ -61,13 +61,19 @@ private struct Sifted: ViewModifier {
 }
 
 struct LiveView: View {
+    @State private var path = NavigationPath()
+    var body: some View { NavigationStack(path: $path) { LivePage(path: $path).mediaDestinations() } }
+}
+
+/// The channels page itself, which needs the stack it stands in.
+struct LivePage: View {
+    @Binding var path: NavigationPath
     @Environment(AppModel.self) private var app
     @State private var entries: [ChannelEntry]?
     @State private var filtering = false
-    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
             ScrollView {
                 LazyVStack(spacing: 24) {
                     if let entries {
@@ -89,7 +95,6 @@ struct LiveView: View {
                     FilterButton(open: $filtering)
                 }
             }
-            .mediaDestinations()
             .navigationDestination(for: ChannelShelf.self) { ShelfPage(shelf: $0, path: $path) }
             .navigationDestination(for: Team.self) { TeamPage(team: $0) }
         }

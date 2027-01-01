@@ -163,6 +163,28 @@ struct HomeView: View {
     }
 }
 
+private struct MoviePoster: View {
+    let movie: Movie
+    let showsTitle: Bool
+    var body: some View {
+        #if CINEMA
+        CinemaPoster(feature: .movie(movie))
+        #else
+        PosterCard(title: movie.name, link: movie.poster, rating: movie.rating, showsTitle: showsTitle)
+        #endif
+    }
+}
+private struct ShowPoster: View {
+    let show: Show
+    var body: some View {
+        #if CINEMA
+        CinemaPoster(feature: .show(show))
+        #else
+        PosterCard(title: show.name, link: show.poster, rating: show.rating)
+        #endif
+    }
+}
+
 /// A poster that opens the title, with quick actions on a long press.
 struct MovieLink: View {
     let movie: Movie
@@ -170,7 +192,7 @@ struct MovieLink: View {
     @Environment(AppModel.self) private var app
     @Environment(PlayerSession.self) private var player
     var body: some View {
-        NavigationLink(value: movie) { PosterCard(title: movie.name, link: movie.poster, rating: movie.rating, showsTitle: showsTitle) }.buttonStyle(PressStyle())
+        NavigationLink(value: movie) { MoviePoster(movie: movie, showsTitle: showsTitle) }.buttonStyle(PressStyle())
             .contextMenu {
                 Button(L("تشغيل", "Play"), systemImage: "play.fill") { player.play(movie.playItem(), app: app) }
                 Button(app.isFavorite(.movie, movie.id) ? L("إزالة من المفضلة", "Remove from favourites") : L("إضافة للمفضلة", "Add to favourites"), systemImage: "heart") { app.toggleFavorite(.movie, movie.id) }
@@ -185,7 +207,7 @@ struct ShowLink: View {
     let show: Show
     @Environment(AppModel.self) private var app
     var body: some View {
-        NavigationLink(value: show) { PosterCard(title: show.name, link: show.poster, rating: show.rating) }.buttonStyle(PressStyle())
+        NavigationLink(value: show) { ShowPoster(show: show) }.buttonStyle(PressStyle())
             .contextMenu {
                 Button(app.isFavorite(.show, show.id) ? L("إزالة من المفضلة", "Remove from favourites") : L("إضافة للمفضلة", "Add to favourites"), systemImage: "heart") { app.toggleFavorite(.show, show.id) }
             } preview: { PeekCard(title: show.name, link: show.poster, rating: show.rating, text: show.plot) }
@@ -234,10 +256,18 @@ func clock(_ seconds: Double) -> String {
     return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
 }
 
+#if CINEMA
+typealias FilmPage = CinemaMovie
+typealias SeriesPage = CinemaShow
+#else
+typealias FilmPage = MovieDetail
+typealias SeriesPage = ShowDetail
+#endif
+
 extension View {
     func mediaDestinations() -> some View {
-        navigationDestination(for: Movie.self) { MovieDetail(movie: $0) }
-            .navigationDestination(for: Show.self) { ShowDetail(show: $0) }
+        navigationDestination(for: Movie.self) { FilmPage(movie: $0) }
+            .navigationDestination(for: Show.self) { SeriesPage(show: $0) }
             .navigationDestination(for: Channel.self) { GuideView(channel: $0) }
     }
 }

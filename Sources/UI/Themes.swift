@@ -20,10 +20,15 @@ struct Theme: Identifiable, Equatable {
         (self.accent, self.ink, self.glow, self.second, self.ground) = (c(accent), c(ink), c(glow), c(second), c(ground))
     }
 
+    #if CINEMA
+    private static let first = Theme("dark", "سينما", "Cinema", 0xFF2E63, 0xFFFFFF, 0x24181D, 0x1A1216, 0x000000)
+    #else
+    private static let first = Theme("dark", "داكن", "Dark", 0x00B9F9, 0x0B2A4A, 0x2B3452, 0x1A2438, 0x050506)
+    #endif
     static let all = [
-        Theme("dark", "داكن", "Dark", 0x00B9F9, 0x0B2A4A, 0x2B3452, 0x1A2438, 0x050506),
+        first,
         Theme("crystal", "كريستال TA", "TA Crystal", 0x00B9F9, 0x0B2A4A, 0x4A4EA8, 0x8C6BC8, 0x07080A),
-        Theme("cinema", "سينما", "Cinema", 0xE5383B, 0xFFFFFF, 0x7A1420, 0x2B0A0E, 0x080707),
+        Theme("cinema", "أحمر", "Red", 0xE5383B, 0xFFFFFF, 0x7A1420, 0x2B0A0E, 0x080707),
         Theme("violet", "بنفسج الليل", "Night Violet", 0xB388FF, 0x24104A, 0x5A2FB0, 0xC2409A, 0x09070E),
         Theme("emerald", "زمرد", "Emerald", 0x34D399, 0x05301F, 0x0F6B4F, 0x1C7A95, 0x060A08),
         Theme("sunset", "غروب", "Sunset", 0xFF8A4C, 0x40160A, 0xA83A5A, 0xE0A03C, 0x0B0708),

@@ -113,10 +113,13 @@ struct RecordSheet: View {
 
 /// Recordings, favourites, downloads and what was watched, in one place.
 struct LibraryView: View {
-    enum Section: String, CaseIterable { case recordings, list, downloads, seen }
+    enum Section: String, CaseIterable {
+        case recordings, list, downloads, seen
+        static var order: [Section] { Brand.cinema ? [.list, .downloads, .seen, .recordings] : allCases }
+    }
     @Environment(AppModel.self) private var app
     @Environment(PlayerSession.self) private var player
-    @State private var section = Section(rawValue: UserDefaults.standard.string(forKey: "librarySection") ?? "") ?? .recordings
+    @State private var section = Section(rawValue: UserDefaults.standard.string(forKey: "librarySection") ?? "") ?? Section.order[0]
     @State private var removing: Recording?
     @State private var renaming: Recording?
     @State private var name = ""
@@ -126,10 +129,10 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                PageHead(title: L("المكتبة", "Library"))
+                PageHead(title: Brand.cinema ? L("قائمتي", "My list") : L("المكتبة", "Library"))
                 ScrollView(.horizontal, showsIndicators: false) {
                     GlassGroup(spacing: 6) {
-                        HStack(spacing: 9) { ForEach(Section.allCases, id: \.self) { s in Chip(title: title(s), selected: s == section) { withAnimation(.smooth(duration: 0.25)) { section = s } } } }
+                        HStack(spacing: 9) { ForEach(Section.order, id: \.self) { s in Chip(title: title(s), selected: s == section) { withAnimation(.smooth(duration: 0.25)) { section = s } } } }
                             .padding(.horizontal, 18).padding(.vertical, 6)
                     }
                 }
@@ -156,7 +159,7 @@ struct LibraryView: View {
         }
     }
     private func title(_ s: Section) -> String {
-        switch s { case .recordings: L("تسجيلاتي", "Recordings"); case .list: L("قائمتي", "My list"); case .downloads: L("التنزيلات", "Downloads"); case .seen: L("شوهدت", "Watched") }
+        switch s { case .recordings: L("تسجيلاتي", "Recordings"); case .list: Brand.cinema ? L("المحفوظات", "Saved") : L("قائمتي", "My list"); case .downloads: L("التنزيلات", "Downloads"); case .seen: L("شوهدت", "Watched") }
     }
 
     // MARK: Recordings

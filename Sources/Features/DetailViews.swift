@@ -104,11 +104,7 @@ struct ShowDetail: View {
 
     private var allItems: [PlayItem] { info?.seasons.flatMap(\.episodes).map(show.playItem) ?? [] }
     /// The last episode started, or the one after it when it was finished.
-    private var nextUp: PlayItem? {
-        let items = allItems
-        guard let last = app.user.history.first(where: { $0.item.showID == show.id }), let i = items.firstIndex(where: { $0.id == last.id }) else { return items.first }
-        return last.isFinished && i + 1 < items.count ? items[i + 1] : items[i]
-    }
+    private var nextUp: PlayItem? { app.nextUp(show, allItems) }
 
     var body: some View {
         let queue = allItems
@@ -208,7 +204,7 @@ struct GuideView: View {
                 LazyVStack(spacing: 8) {
                     if let entries {
                         if entries.isEmpty { EmptyNote(icon: "calendar", title: L("لا يوجد دليل برامج لهذه القناة", "This channel has no programme guide")).padding(.top, 80) }
-                        if reminders.denied { Label(L("الإشعارات مقفلة. فعّلها لتطبيق TA TV من إعدادات الآيفون.", "Notifications are off. Turn them on for TA TV in iPhone Settings."), systemImage: "bell.slash").font(.ta(.subheadline)).foregroundStyle(TA.star).padding(8) }
+                        if reminders.denied { Label(L("الإشعارات مقفلة. فعّلها لتطبيق \(Brand.name) من إعدادات الآيفون.", "Notifications are off. Turn them on for \(Brand.name) in iPhone Settings."), systemImage: "bell.slash").font(.ta(.subheadline)).foregroundStyle(TA.star).padding(8) }
                         ForEach(entries) { row($0).id($0.id) }
                     } else { ProgressView().padding(.top, 120) }
                 }

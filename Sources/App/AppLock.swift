@@ -24,7 +24,7 @@ final class AppLock {
         // With no passcode on the device there is nothing to check against, and the owner must not be shut out.
         guard Self.available else { locked = false; return }
         asking = true
-        if await Self.confirm(L("افتح TA TV", "Unlock TA TV")) { locked = false }
+        if await Self.confirm(L("افتح \(Brand.name)", "Unlock \(Brand.name)")) { locked = false }
         asking = false
     }
 }
@@ -34,7 +34,7 @@ struct LockScreen: View {
     var body: some View {
         VStack(spacing: 26) {
             Image("Mark").resizable().scaledToFit().frame(height: 150).shadow(color: TA.indigo, radius: 40).accessibilityHidden(true)
-            Text(L("التطبيق مقفل", "TA TV is locked")).font(.ta(.title2, .bold))
+            Text(L("التطبيق مقفل", "\(Brand.name) is locked")).font(.ta(.title2, .bold))
             Button { Task { await lock.unlock() } } label: { PrimaryLabel(title: L("فتح", "Unlock"), icon: "lock.open.fill") }.buttonStyle(.plain).frame(maxWidth: 260)
         }
         .foregroundStyle(TA.text).frame(maxWidth: .infinity, maxHeight: .infinity).screenBackground()

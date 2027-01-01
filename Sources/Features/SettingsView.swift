@@ -95,7 +95,7 @@ struct SettingsView: View {
                     LabeledContent(L("الإصدار", "Version"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                     Link(destination: URL(string: "https://taplus.app")!) { Text(verbatim: "taplus.app") }
                 } footer: {
-                    Text(L("TA TV مشغل فقط ولا يوفّر أي محتوى. يستخدم VLCKit من VideoLAN برخصة LGPL 2.1.", "TA TV is a player and provides no content. It uses VLCKit by VideoLAN under LGPL 2.1.")).font(.ta(.footnote)) }
+                    Text(L("\(Brand.name) مشغل فقط ولا يوفّر أي محتوى. يستخدم VLCKit من VideoLAN برخصة LGPL 2.1.", "\(Brand.name) is a player and provides no content. It uses VLCKit by VideoLAN under LGPL 2.1.")).font(.ta(.footnote)) }
                 }
                 .listRowBackground(TA.row)
             }
