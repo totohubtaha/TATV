@@ -84,6 +84,12 @@ final class VLCEngine: NSObject, PlayerEngine {
         player.play()
     }
 
+    func facts() async -> VideoFacts {
+        var out = VideoFacts()
+        (out.width, out.height) = (Int(player.videoSize.width), Int(player.videoSize.height))
+        return out
+    }
+
     func play() { player.play(); window?.invalidatePlaybackState() }
     func pause() { player.pause(); window?.invalidatePlaybackState() }
     func seek(to seconds: Double) {

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Runs the app in a simulator against the mock panel, one launch per screen. Each part runs on its own machine.
 set -u
-PART=${1:?screens, playback, record, room or cinema}
-NAME=${NAME:-TATV}; ID=${ID:-app.taplus.tatv}
+PART=${1:?screens, playback, record or room}
+NAME=TATV; ID=app.taplus.tatv
 say() { echo "$(date +%T) $*"; }
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; } # macOS has no timeout command
 mkdir -p shots
@@ -31,7 +31,7 @@ S="-testServer http://127.0.0.1:8099"
 case $PART in
 screens)
 shot login 6
-shot home 16 $S -startTab home
+shot home 18 $S -startTab home
 shot home-cinema 14 $S -startTab home -theme cinema
 shot settings 10 $S -testOpen settings
 shot editor 10 $S -testOpen editor
@@ -46,6 +46,10 @@ shot teams 14 $S -testOpen team
 shot team-play 26 $S -testTeam 1 -testPlayTeam 1
 shot movies 14 $S -testShelf movies
 shot shows 12 $S -testShelf shows
+shot show 12 $S -testOpen show
+shot home-uhd 14 $S -testShelf uhd
+shot home-down 18 $S -startTab home -testScroll 1
+shot more 12 $S -testShelf more
 shot record 9 $S -testOpen record
 shot library 8 $S -startTab library
 shot search 8 $S -startTab search
@@ -56,27 +60,13 @@ shot font 10 $S -startTab home -testFont "$PWD/shots/test.dat"; rm -f shots/test
 # Last, because every launch after this asks who is watching.
 shot profiles 16 $S -testProfiles 1
 ;;
-cinema)
-shot c-login 8
-shot c-home 20 $S -startTab home
-shot c-home2 18 $S -startTab home -testScroll 1
-shot c-movies 16 $S -testShelf movies
-shot c-more 12 $S -testShelf more
-shot c-live 14 $S -testShelf live
-shot c-movie 14 $S -testOpen movie
-shot c-show 14 $S -testOpen show
-shot c-search 9 $S -startTab search
-shot c-play 24 $S -testPlay mp4 -testControls 1
-shot c-next 16 $S -testPlay next
-shot c-resume 16 $S -startTab home
-shot c-list 9 $S -startTab library
-shot c-english 16 $S -startTab home -language en
-shot c-profiles 18 $S -testProfiles 1
-;;
 playback)
 shot play-live 25 $S -testPlay live
 shot play-mp4 25 $S -testPlay mp4
 shot play-mkv 28 $S -testPlay mkv
+shot play-hdr-mp4 30 $S -testPlay hdr-mp4 -testControls 1
+shot play-hdr-mkv 32 $S -testPlay hdr-mkv -testControls 1
+shot play-hdr-odd 32 $S -testPlay hdr-odd -testControls 1
 shot download 34 $S -testPlay download
 shot downloads 9 $S -testOpen downloads
 ;;
@@ -111,11 +101,6 @@ xcrun simctl terminate "$UDID" $ID 2>/dev/null
 cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
 grep -hE "TEST|Fatal|error" shots/*.log | tail -80
 case $PART in
-cinema)
-grep -qE "TEST item=.* phase=playing position=([1-9]|0\.[5-9])" shots/c-play.log && echo "PASS plays a film" || { echo "FAIL plays a film"; bad=1; }
-grep -q "TEST next .*counting=1" shots/c-next.log && echo "PASS next episode" || { echo "FAIL next"; bad=1; }
-grep -q "TEST profiles apart=1 back=1 saved=1" shots/c-profiles.log && echo "PASS profiles" || { echo "FAIL profiles"; bad=1; }
-;;
 screens)
 grep -h "TEST team" shots/*.log
 grep -qE "TEST team=Real Madrid .*sure=beIN SPORTS 2 usual=[1-9].* crests=1" shots/live-team.log && echo "PASS finds the match's channel" || { echo "FAIL match channel"; bad=1; }
@@ -125,6 +110,7 @@ grep -q "TEST profiles apart=1 back=1 saved=1" shots/profiles.log && echo "PASS 
 ;;
 playback)
 for kind in live mp4 mkv; do grep -qE "TEST item=.* phase=playing position=([1-9]|0\.[5-9])" "shots/play-$kind.log" && echo "PASS plays $kind" || { echo "FAIL plays $kind"; bad=1; }; done
+for kind in "mp4 apple" "mkv vlc" "odd vlc"; do set -- $kind; grep -qE "TEST item=.* engine=$2 phase=playing position=([1-9]|0\.[5-9]).* size=3840 quality=4K\+HDR10" "shots/play-hdr-$1.log" && echo "PASS plays 4K HDR $1 with $2" || { echo "FAIL 4K HDR $1"; bad=1; }; done
 grep -q "TEST download saved=1" shots/download.log && grep -qE "TEST offline phase=playing position=[1-9]" shots/download.log && echo "PASS download plays offline" || { echo "FAIL download"; bad=1; }
 ;;
 record)

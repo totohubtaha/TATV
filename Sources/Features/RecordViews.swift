@@ -115,7 +115,7 @@ struct RecordSheet: View {
 struct LibraryView: View {
     enum Section: String, CaseIterable {
         case recordings, list, downloads, seen
-        static var order: [Section] { Brand.cinema ? [.list, .downloads, .seen, .recordings] : allCases }
+        static let order: [Section] = [.list, .recordings, .downloads, .seen]
     }
     @Environment(AppModel.self) private var app
     @Environment(PlayerSession.self) private var player
@@ -129,7 +129,7 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                PageHead(title: Brand.cinema ? L("قائمتي", "My list") : L("المكتبة", "Library"))
+                PageHead(title: L("قائمتي", "My list"))
                 ScrollView(.horizontal, showsIndicators: false) {
                     GlassGroup(spacing: 6) {
                         HStack(spacing: 9) { ForEach(Section.order, id: \.self) { s in Chip(title: title(s), selected: s == section) { withAnimation(.smooth(duration: 0.25)) { section = s } } } }
@@ -159,7 +159,7 @@ struct LibraryView: View {
         }
     }
     private func title(_ s: Section) -> String {
-        switch s { case .recordings: L("تسجيلاتي", "Recordings"); case .list: Brand.cinema ? L("المحفوظات", "Saved") : L("قائمتي", "My list"); case .downloads: L("التنزيلات", "Downloads"); case .seen: L("شوهدت", "Watched") }
+        switch s { case .recordings: L("تسجيلاتي", "Recordings"); case .list: L("المحفوظات", "Saved"); case .downloads: L("التنزيلات", "Downloads"); case .seen: L("شوهدت", "Watched") }
     }
 
     // MARK: Recordings

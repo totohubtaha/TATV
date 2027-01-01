@@ -9,8 +9,8 @@ struct ProfileAvatar: View {
 }
 
 struct AvatarFace: View {
-    /// Round in TA TV, a soft square in the films app.
-    static func shape(_ size: CGFloat) -> RoundedRectangle { RoundedRectangle(cornerRadius: Brand.cinema ? size * 0.24 : size / 2, style: .continuous) }
+    /// A soft square.
+    static func shape(_ size: CGFloat) -> RoundedRectangle { RoundedRectangle(cornerRadius: size * 0.24, style: .continuous) }
     let photo: UIImage?
     let avatar: Int
     let size: CGFloat
@@ -23,75 +23,50 @@ struct AvatarFace: View {
             }
         }
         .frame(width: size, height: size).clipShape(Self.shape(size))
-        .overlay(Self.shape(size).strokeBorder(.white.opacity(Brand.cinema ? 0.12 : 0.25), lineWidth: max(1, size / 90)))
+        .overlay(Self.shape(size).strokeBorder(.white.opacity(0.12), lineWidth: max(1, size / 90)))
         .accessibilityHidden(true)
     }
 }
 
-/// "Who's watching?"
+/// "Who's watching?", on plain black with large faces.
 struct ProfilesView: View {
     @Environment(AppModel.self) private var app
     @State private var managing = false
     @State private var editing: Profile?
     @State private var adding = false
-
     var body: some View {
         ScrollView {
-            VStack(spacing: 34) {
-                VStack(spacing: 10) {
-                    Image("Mark").resizable().scaledToFit().frame(height: 84).shadow(color: TA.indigo, radius: 30).accessibilityHidden(true)
-                    Text(managing ? L("إدارة البروفايلات", "Manage profiles") : L("من يشاهد؟", "Who's watching?")).font(.ta(.largeTitle, .bold)).accessibilityAddTraits(.isHeader)
-                }
-                GlassGroup(spacing: 10) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 138, maximum: 190), spacing: 18)], spacing: 18) {
-                        ForEach(app.profiles) { card($0) }
-                        if app.profiles.count < 8 {
-                            Button { adding = true } label: {
-                                tile(L("بروفايل جديد", "New profile")) { Image(systemName: "plus").font(.system(size: 40, weight: .light)).foregroundStyle(TA.accent).frame(width: 96, height: 96) }
+            VStack(spacing: 40) {
+                Text(managing ? L("إدارة البروفايلات", "Manage profiles") : L("من يشاهد؟", "Who's watching?")).font(.ta(.largeTitle, .bold)).accessibilityAddTraits(.isHeader)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 26), GridItem(.flexible())], spacing: 30) {
+                    ForEach(app.profiles) { p in
+                        Button { Task { if managing { if await app.mayEdit(p) { editing = p } } else { await app.select(p) } } } label: {
+                            face(p.name) {
+                                ProfileAvatar(profile: p, size: 124).opacity(managing ? 0.5 : 1)
+                                    .overlay { if managing { Image(systemName: "pencil").font(.system(size: 30, weight: .semibold)) } }
+                                    .overlay(alignment: .bottomTrailing) { if p.locked, !managing { Image(systemName: "lock.fill").font(.ta(.footnote, .bold)).frame(width: 32, height: 32).glass(Circle()).padding(6) } }
                             }
-                            .buttonStyle(PressStyle())
                         }
+                        .buttonStyle(PressStyle()).accessibilityLabel(p.locked ? L("\(p.name)، مقفل", "\(p.name), locked") : p.name)
+                    }
+                    if app.profiles.count < 8 {
+                        Button { adding = true } label: { face(L("إضافة", "Add")) { Image(systemName: "plus").font(.system(size: 40, weight: .light)).frame(width: 124, height: 124).glass(AvatarFace.shape(124), interactive: true).contentShape(AvatarFace.shape(124)) } }.buttonStyle(PressStyle())
                     }
                 }
+                .frame(maxWidth: 330)
                 Button { withAnimation(.smooth) { managing.toggle() } } label: {
-                    Label(managing ? L("تم", "Done") : L("إدارة", "Manage"), systemImage: managing ? "checkmark" : "pencil").font(.ta(.subheadline, .semibold))
-                        .padding(.horizontal, 22).frame(minHeight: 48).glass(Capsule(), interactive: true).contentShape(Capsule())
+                    Label(managing ? L("تم", "Done") : L("إدارة البروفايلات", "Manage profiles"), systemImage: managing ? "checkmark" : "pencil").font(.ta(.subheadline, .semibold)).padding(.horizontal, 22).frame(minHeight: 46).glass(Capsule(), interactive: true).contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(24).padding(.top, 30).frame(maxWidth: 620).frame(maxWidth: .infinity)
+            .padding(24).padding(.top, 70).frame(maxWidth: .infinity)
         }
-        .foregroundStyle(TA.text).screenBackground()
+        .foregroundStyle(.white)
+        .background { ZStack { Color.black; RadialGradient(colors: [TA.accent.opacity(0.22), .clear], center: .top, startRadius: 0, endRadius: 420) }.ignoresSafeArea() }
         .sheet(item: $editing) { ProfileEditor(profile: $0, isNew: false) }
         .sheet(isPresented: $adding) { ProfileEditor(profile: Profile(name: "", avatar: app.profiles.count % Avatar.all.count), isNew: true) }
     }
-
-    private func card(_ profile: Profile) -> some View {
-        Button {
-            Task { if managing { if await app.mayEdit(profile) { editing = profile } } else { await app.select(profile) } }
-        } label: {
-            tile(profile.name) {
-                ProfileAvatar(profile: profile, size: 96)
-                    .overlay(alignment: .bottomTrailing) {
-                        if managing || profile.locked {
-                            Image(systemName: managing ? "pencil" : "lock.fill").font(.ta(.footnote, .bold)).frame(width: 32, height: 32).glass(Circle(), tint: managing ? TA.accent : nil)
-                                .foregroundStyle(managing ? TA.accentInk : TA.text)
-                        }
-                    }
-            }
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(profile.locked ? L("\(profile.name)، مقفل", "\(profile.name), locked") : profile.name)
-    }
-    private func tile(_ title: String, @ViewBuilder _ face: () -> some View) -> some View {
-        VStack(spacing: 12) {
-            face()
-            Text(title).font(.ta(.headline)).lineLimit(1)
-        }
-        .padding(.vertical, 20).padding(.horizontal, 12).frame(maxWidth: .infinity)
-        .glass(RoundedRectangle(cornerRadius: 32, style: .continuous), interactive: true)
-        .contentShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-    }
+    private func face(_ name: String, @ViewBuilder _ picture: () -> some View) -> some View { VStack(spacing: 12) { picture(); Text(name).font(.ta(.headline)).lineLimit(1) }.frame(maxWidth: .infinity).contentShape(Rectangle()) }
 }
 
 struct ProfileEditor: View {

@@ -3,7 +3,7 @@ import Foundation
 /// Panels write names like "AR - Dune: Part Two (2024) [4K]". People want "Dune: Part Two".
 enum Titles {
     static func clean(_ name: String) -> String {
-        var text = name
+        var text = name.replacingOccurrences(of: #"(?i)\s*\bdolby[ .-]?vision\b"#, with: "", options: .regularExpression)
         if let code = ChannelNames.code(text, loose: false), code.length < text.count { text = String(text.dropFirst(code.length)) }
         // Brackets that hold only a year, a quality or a language.
         text = text.replacingOccurrences(of: #"\s*[\(\[\{]([^\)\]\}]*)[\)\]\}]"#, with: "⟦$1⟧", options: .regularExpression)
@@ -26,7 +26,7 @@ enum Titles {
         return result.isEmpty ? name : result
     }
     private static func isYear(_ s: String) -> Bool { s.count == 4 && (1900...2100).contains(Int(s) ?? 0) }
-    private static let extras: Set<String> = ["multi", "sub", "subs", "subbed", "dub", "dubbed", "vip", "hdr", "hdr10", "dv", "bluray", "web", "dl", "webdl", "rip", "cam", "مترجم", "مدبلج", "المترجم", "مترجمه", "مدبلجه"]
+    private static let extras: Set<String> = ["multi", "sub", "subs", "subbed", "dub", "dubbed", "vip", "hdr", "hdr10", "dv", "bluray", "remux", "dovi", "hlg", "atmos", "10bit", "web", "dl", "webdl", "rip", "cam", "مترجم", "مدبلج", "المترجم", "مترجمه", "مدبلجه"]
     private static func isNoise(_ s: String) -> Bool {
         let words = ChannelNames.words(s)
         return !words.isEmpty && words.allSatisfy { Quality.isMark($0) || extras.contains($0) || isYear($0) || ChannelNames.tongue(code: $0) != nil && $0.count < 4 }

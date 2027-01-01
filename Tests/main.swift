@@ -86,6 +86,19 @@ for (raw, want) in [("AR - Dune: Part Two (2024) [4K]", "Dune: Part Two"), ("191
 check(Titles.genres("Action & Adventure, Drama / Sci-Fi", arabic: true) == ["أكشن", "مغامرة", "دراما"] && Titles.genres(nil, arabic: true).isEmpty, "genres")
 check(Titles.isAnime("VOD | أنمي مترجم") && Titles.isAnime("ANIME") && !Titles.isAnime("Animation"), "anime sections")
 check(Titles.sharper("https://image.tmdb.org/t/p/w600_and_h900_bestv2/a.jpg", wide: false) == "https://image.tmdb.org/t/p/w780/a.jpg" && Titles.sharper("http://x/a.jpg", wide: true) == "http://x/a.jpg", "sharper pictures")
+// 4K and HDR
+check(VideoFacts(name: "EN - Dune (2024) [4K HDR]").badges == ["4K", "HDR"] && VideoFacts(name: "Dune 2160p DV").range == .dolby && VideoFacts(name: "Dune UHD Dolby Vision").badges == ["4K", "Dolby Vision"], "quality from names")
+check(!VideoFacts(name: "The Hundred").isSharp && !VideoFacts(name: "24K Magic").isSharp && VideoFacts(name: "beIN ⁴ᴷ").isUHD && VideoFacts(name: "DV Lottery").range == nil, "names that say nothing")
+do {
+    let probed = VideoFacts(info: ["video": ["width": 3840, "height": "1600", "color_transfer": "smpte2084"], "audio": ["channels": 6]])
+    check(probed.badges == ["4K", "HDR10", "5.1"], "quality from the panel \(probed.badges)")
+    check(VideoFacts(info: ["video": [], "audio": []]) == VideoFacts() && VideoFacts(info: ["video": ["width": 1920, "height": 1080, "codec_tag_string": "dvh1"]]).badges == ["FHD", "Dolby Vision"], "panels that say little")
+    check(VideoFacts(name: "X HDR").merged(probed).range == .hdr10 && probed.merged(VideoFacts(name: "X 4K HDR")).range == .hdr10, "the surer source wins")
+    let clock = Date(); var n = 0
+    for i in 0..<60_000 where VideoFacts(name: "AR - فيلم رقم \(i) Something (2021)").isSharp { n += 1 }
+    check(n == 0 && Date().timeIntervalSince(clock) < 1.5, "60k names read in \(Date().timeIntervalSince(clock))s")
+}
+check(Titles.clean("Dune Dolby Vision 4K") == "Dune" && Titles.clean("Double Vision") == "Double Vision", "quality words leave titles")
 // Football
 func side(_ id: String, _ name: String, _ home: String, _ score: String = "") -> String { #"{"homeAway":"\#(home)"\#(score),"team":{"id":"\#(id)","displayName":"\#(name)","logos":[{"href":"d","rel":["full","dark"]},{"href":"n","rel":["full","default"]}]}}"# }
 let games = FootballFeed.matches(Data(("{\"events\":[{\"id\":\"9\",\"date\":\"2027-01-07T17:00Z\",\"league\":{\"slug\":\"ksa.1\"},\"competitions\":[{\"status\":{\"displayClock\":\"63'\",\"type\":{\"name\":\"STATUS_IN_PROGRESS\",\"state\":\"in\"}},\"competitors\":["

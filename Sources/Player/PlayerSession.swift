@@ -18,6 +18,11 @@ final class PlayerSession {
     private(set) var engineKind: EngineKind = .apple
     private(set) var rate: Float = 1
     private(set) var sleepAt: Date?
+    /// Resolution and HDR of what is on screen.
+    private(set) var video = VideoFacts()
+    /// What the panel said about titles that were looked at, for the engine that can't tell HDR itself.
+    @ObservationIgnored private var expected: [String: VideoFacts] = [:]
+    @ObservationIgnored private var factsTask: Task<Void, Never>?
     /// In a watch room only the host decides; this device repeats what the host does.
     var followsHost = false
     private(set) var interrupted = false
@@ -113,6 +118,25 @@ final class PlayerSession {
         if item?.isLive == true { next = (next + queue.count) % queue.count }
         guard queue.indices.contains(next) else { return }
         play(queue[next], queue: queue, app: app, keepSize: true)
+    }
+
+    func expect(_ facts: VideoFacts, for item: PlayItem) { if facts != VideoFacts() { expected[item.id] = facts } }
+    /// Asked a few times, because adaptive streams start low and climb.
+    private func learnPicture() {
+        guard let item else { return }
+        factsTask?.cancel()
+        let token = generation, hint = (expected[item.id] ?? VideoFacts()).merged(VideoFacts(name: item.title))
+        factsTask = Task { [weak self] in
+            for wait in [1.0, 4, 10, 30] {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled, let self, self.generation == token, let engine = self.engine else { return }
+                var seen = await engine.facts()
+                guard !Task.isCancelled, self.generation == token, seen.width > 0 else { continue }
+                // A name may promise HDR for a file that Apple's player reads as plain.
+                if self.engineKind == .vlc || item.isLive { seen = seen.merged(hint) } else { seen.sound = hint.sound }
+                if seen != self.video { self.video = seen }
+            }
+        }
     }
 
     func retry() { cycles = 0; resumeAt = item?.isLive == true ? 0 : position; findSources(); start(0) }
@@ -226,6 +250,7 @@ final class PlayerSession {
         generation += 1
         watchdog?.cancel()
         artworkTask?.cancel()
+        factsTask?.cancel()
         setSleep(minutes: nil)
         engine?.stop()
         engine = nil
@@ -277,6 +302,7 @@ final class PlayerSession {
         settling = false
         wantsPlayback = true
         phase = .loading
+        video = VideoFacts()
         let source = sources[index]
         engineKind = source.engine
         let next: any PlayerEngine = source.engine == .apple ? AppleEngine() : VLCEngine()
@@ -339,7 +365,7 @@ final class PlayerSession {
         switch event {
         case .playing:
             clearStall()
-            if !hasPlayed { hasPlayed = true; if rate != 1 { engine?.setRate(rate) } }
+            if !hasPlayed { hasPlayed = true; learnPicture(); if rate != 1 { engine?.setRate(rate) } }
             phase = .playing
             host.refresh()
             updateNowPlaying()
@@ -420,7 +446,7 @@ final class PlayerSession {
         remote.skipForwardCommand.isEnabled = !item.isLive
         remote.skipBackwardCommand.isEnabled = !item.isLive
         var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
-        info[MPMediaItemPropertyTitle] = item.title
+        info[MPMediaItemPropertyTitle] = item.isLive ? item.title : Titles.clean(item.title)
         info[MPMediaItemPropertyArtist] = item.subtitle.isEmpty ? Brand.name : item.subtitle
         info[MPNowPlayingInfoPropertyIsLiveStream] = item.isLive
         info[MPMediaItemPropertyPlaybackDuration] = item.isLive ? nil : duration

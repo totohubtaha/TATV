@@ -21,6 +21,8 @@ protocol PlayerEngine: AnyObject {
     var view: UIView { get }
     var onEvent: ((EngineEvent) -> Void)? { get set }
     var videoSize: CGSize { get }
+    /// What is really on screen, as far as the engine can tell.
+    func facts() async -> VideoFacts
     var audioTracks: [TrackOption] { get }
     var textTracks: [TrackOption] { get }
     var canPictureInPicture: Bool { get }

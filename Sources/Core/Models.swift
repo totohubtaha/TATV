@@ -167,6 +167,7 @@ struct MovieInfo: Sendable {
     var duration: Double
     var backdrop: String?
     var ext: String?
+    var video: VideoFacts
 
     init(json: [String: Any]) {
         let info = json["info"] as? [String: Any] ?? [:]
@@ -179,6 +180,7 @@ struct MovieInfo: Sendable {
         duration = J.dbl(info["duration_secs"])
         backdrop = J.firstURL(info["backdrop_path"])
         ext = J.opt(data["container_extension"])
+        video = VideoFacts(info: info)
     }
 }
 
@@ -191,6 +193,7 @@ struct Episode: Identifiable, Hashable, Sendable {
     let image: String?
     let duration: Double
     let ext: String
+    var video = VideoFacts()
 }
 
 struct SeasonGroup: Identifiable, Hashable, Sendable {
@@ -242,7 +245,8 @@ struct ShowInfo: Sendable {
                 plot: J.opt(extra["plot"]),
                 image: J.opt(extra["movie_image"]),
                 duration: J.dbl(extra["duration_secs"]),
-                ext: J.opt(row["container_extension"]) ?? "mp4")
+                ext: J.opt(row["container_extension"]) ?? "mp4",
+                video: VideoFacts(info: extra))
         }
         seasons = Dictionary(grouping: episodes, by: \.season)
             .map { SeasonGroup(id: $0.key, episodes: $0.value.sorted { $0.number < $1.number }) }

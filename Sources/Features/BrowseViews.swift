@@ -114,48 +114,6 @@ extension Catalog {
 
 let posterColumns = [GridItem(.adaptive(minimum: 104, maximum: 170), spacing: 12, alignment: .top)]
 
-struct MoviesView: View {
-    @Environment(AppModel.self) private var app
-    @State private var filter = BrowseFilter.all
-    var body: some View {
-        let movies = app.movies.snapshot.filtered(filter, favorites: app.user.movies)
-        ScrollView {
-            CategoryBar(categories: app.movies.snapshot.categories, filter: $filter)
-            if movies.isEmpty { BrowseStatus(state: app.movies.state, filter: filter) }
-            LazyVGrid(columns: posterColumns, spacing: 16) {
-                ForEach(movies) { movie in
-                    MovieLink(movie: movie).gridDepth()
-                }
-            }
-            .padding(.horizontal, 16).padding(.vertical, 8)
-        }
-        .refreshable { await app.movies.refreshNow(app) }
-        .screenBackground()
-        .navigationTitle(L("الأفلام", "Movies"))
-    }
-}
-
-struct ShowsView: View {
-    @Environment(AppModel.self) private var app
-    @State private var filter = BrowseFilter.all
-    var body: some View {
-        let shows = app.shows.snapshot.filtered(filter, favorites: app.user.shows)
-        ScrollView {
-            CategoryBar(categories: app.shows.snapshot.categories, filter: $filter)
-            if shows.isEmpty { BrowseStatus(state: app.shows.state, filter: filter) }
-            LazyVGrid(columns: posterColumns, spacing: 16) {
-                ForEach(shows) { show in
-                    ShowLink(show: show).gridDepth()
-                }
-            }
-            .padding(.horizontal, 16).padding(.vertical, 8)
-        }
-        .refreshable { await app.shows.refreshNow(app) }
-        .screenBackground()
-        .navigationTitle(L("المسلسلات", "Series"))
-    }
-}
-
 struct SearchView: View {
     @Environment(AppModel.self) private var app
     @Environment(PlayerSession.self) private var player
@@ -182,7 +140,6 @@ struct SearchView: View {
                     } else if channels.isEmpty && movies.isEmpty && shows.isEmpty {
                         EmptyNote(icon: "magnifyingglass", title: L("ما لقينا شيئًا باسم «\(searched)»", "Nothing found for “\(searched)”")).padding(.top, 90)
                     }
-                    if !Brand.cinema { channelHits }
                     if !movies.isEmpty {
                         SectionTitle(title: L("الأفلام", "Movies"))
                         LazyVGrid(columns: posterColumns, spacing: 16) {
@@ -197,7 +154,7 @@ struct SearchView: View {
                         }
                         .padding(.horizontal, 16)
                     }
-                    if Brand.cinema { channelHits }
+                    channelHits
                 }
                 .padding(.vertical, 12)
             }

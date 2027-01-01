@@ -62,6 +62,7 @@ final class AppleEngine: NSObject, PlayerEngine, AVPictureInPictureControllerDel
             if status == .readyToPlay {
                 if self.player.timeControlStatus == .playing { self.onEvent?(.playing) }
                 self.loadTracks(asset)
+                if !live { self.checkPicture(asset) }
             }
         }.store(in: &bag)
         let center = NotificationCenter.default
@@ -72,6 +73,32 @@ final class AppleEngine: NSObject, PlayerEngine, AVPictureInPictureControllerDel
         player.replaceCurrentItem(with: item)
         if startAt > 1 { player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600)) }
         play()
+    }
+
+    func facts() async -> VideoFacts {
+        var out = VideoFacts()
+        guard let item = player.currentItem else { return out }
+        (out.width, out.height) = (Int(item.presentationSize.width), Int(item.presentationSize.height))
+        for track in item.tracks.compactMap(\.assetTrack) where track.mediaType == .video {
+            for format in (try? await track.load(.formatDescriptions)) ?? [] {
+                let type = CMFormatDescriptionGetMediaSubType(format), atoms = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms) as? [String: Any] ?? [:]
+                let transfer = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String
+                // 'dvh1' and 'dvhe'
+                if type == 0x6476_6831 || type == 0x6476_6865 || atoms["dvcC"] != nil || atoms["dvvC"] != nil { out.range = .dolby }
+                else if transfer == kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String { out.range = .hdr10 }
+                else if transfer == kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String { out.range = .hlg }
+            }
+        }
+        return out
+    }
+    /// Apple's player runs some 4K files as sound on a black screen, without reporting a failure. The other engine can show them.
+    private func checkPicture(_ asset: AVURLAsset) {
+        Task { [weak self] in
+            guard let tracks = try? await asset.loadTracks(withMediaType: .video), !tracks.isEmpty else { return }
+            for track in tracks { if (try? await track.load(.isDecodable)) != false { return } }
+            guard let self, self.player.currentItem?.asset === asset else { return }
+            self.onEvent?(.failed("picture"))
+        }
     }
 
     private func loadTracks(_ asset: AVURLAsset) {

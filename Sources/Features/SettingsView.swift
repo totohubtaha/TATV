@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct SettingsView: View {
@@ -70,6 +71,7 @@ struct SettingsView: View {
                     Toggle(L("نافذة عائمة عند الخروج (PiP)", "Picture in Picture when leaving"), isOn: $autoPiP)
                     Toggle(L("تشغيل الحلقة التالية تلقائيًا", "Play the next episode automatically"), isOn: $autoNext)
                     Toggle(L("استخدم محرك VLC دائمًا", "Always use the VLC engine"), isOn: $preferVLC)
+                    LabeledContent("4K HDR", value: AVPlayer.eligibleForHDRPlayback ? L("شاشتك تدعمه", "Supported here") : L("شاشتك ما تدعم HDR", "No HDR on this screen"))
                 } header: { FormHead(L("المشغل", "Player")) } footer: {
                     Text(L("المحرك يُختار تلقائيًا. فعّل VLC فقط إذا واجهت مشاكل في التشغيل.", "The engine is chosen automatically. Turn on VLC only if you have playback problems.")).font(.ta(.footnote)) }
                 Section {

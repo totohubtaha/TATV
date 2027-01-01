@@ -162,10 +162,11 @@ struct PlayerControls: View {
         HStack(spacing: 10) {
             round("chevron.down", L("تصغير", "Minimise")) { player.presentation = .mini }
             VStack(alignment: .leading, spacing: 1) {
-                Text(player.item?.title ?? "").font(.ta(.headline)).lineLimit(1)
+                Text(player.item.map { $0.isLive ? $0.title : Titles.clean($0.title) } ?? "").font(.ta(.headline)).lineLimit(1)
                 if let sub = player.item?.subtitle, !sub.isEmpty { Text(sub).font(.ta(.caption)).foregroundStyle(.white.opacity(0.75)).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).shadow(radius: 6)
+            .overlay(alignment: .bottomLeading) { QualityRow(facts: player.video).fixedSize().offset(y: 28) }
             HStack(spacing: 0) {
                 bare(room.active ? "bubble.left.and.bubble.right.fill" : "person.2", room.active ? L("الشات", "Chat") : L("مشاهدة مع الأصدقاء", "Watch together")) {
                     if room.active { room.chatOpen.toggle() } else { roomSheet = true }

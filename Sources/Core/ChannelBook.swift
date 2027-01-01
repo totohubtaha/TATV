@@ -3,7 +3,7 @@ import Foundation
 /// How sharp a channel says it is. Names without a mark make no claim, so none is shown for them.
 enum Quality: Int, Codable, Comparable, CaseIterable, Sendable {
     case uhd, fhd, hd, unmarked, sd
-    private static let marks: [String: Quality] = ["4k": .uhd, "8k": .uhd, "uhd": .uhd, "fhd": .fhd, "1080": .fhd, "1080p": .fhd, "1080i": .fhd,
+    private static let marks: [String: Quality] = ["4k": .uhd, "8k": .uhd, "2160p": .uhd, "uhd": .uhd, "fhd": .fhd, "1080": .fhd, "1080p": .fhd, "1080i": .fhd,
                                                    "hd": .hd, "720": .hd, "720p": .hd, "sd": .sd, "576p": .sd, "480p": .sd]
     /// Technical words that say nothing about which channel it is.
     private static let noise: Set<String> = ["hevc", "h265", "h264", "x265", "raw", "50fps", "60fps"]

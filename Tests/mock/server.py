@@ -75,13 +75,14 @@ def api(q):
                  "category_id": str(i % 4 + 1), "tv_archive": 1 if i % 3 == 0 else 0} for i in range(1, 41)] + [
                 {"num": 100 + k, "stream_id": 100 + k, "name": n, "stream_icon": img(100 + k, "s"), "category_id": str(c), "tv_archive": 0} for k, (n, c) in enumerate(BRANDS)]
     if a == "get_vod_streams":
-        return [{"stream_id": 500 + i, "name": MOVIES[i % 12] + ("" if i < 12 else f" {i // 12 + 1}"), "stream_icon": img(i), "category_id": str(i % 4 + 1),
+        return [{"stream_id": 500 + i, "name": {2: "EN - %s (2026) [4K HDR]", 3: "%s 4K HDR10", 4: "%s 4K"}.get(i, "%s") % MOVIES[i % 12] + ("" if i < 12 else f" {i // 12 + 1}"), "stream_icon": img(i), "category_id": str(i % 4 + 1),
                  "rating": str(round(5 + (i * 7 % 45) / 10, 1)), "added": str(now - i * 5000), "container_extension": "mkv" if i % 2 else "mp4"} for i in range(48)]
     if a == "get_series":
         return [{"series_id": 900 + i, "name": SHOWS[i % 6] + ("" if i < 6 else " II"), "cover": img(i + 50), "category_id": i % 3 + 1, "plot": "قصة مشوقة.",
                  "rating": 7.5, "last_modified": str(now - i * 900), "backdrop_path": [img(i + 50, "b")], "genre": "Drama & Mystery"} for i in range(12)]
     if a == "get_vod_info":
-        i = int(q["vod_id"]); return {"info": {"plot": "في مدينة لا تنام، إشارة غامضة تغيّر كل شيء.", "genre": "Action, Drama, Mystery", "cast": "A. Stone, B. Reed", "releasedate": "2026-02-01",
+        i = int(q["vod_id"]); hdr = {"video": {"codec_name": "hevc", "width": 3840, "height": 2160, "color_transfer": "smpte2084"}, "audio": {"channels": 6}} if i in (502, 503, 504) else {"video": [], "audio": []}
+        return {"info": {**hdr, "plot": "في مدينة لا تنام، إشارة غامضة تغيّر كل شيء.", "genre": "Action, Drama, Mystery", "cast": "A. Stone, B. Reed", "releasedate": "2026-02-01",
                 "duration_secs": 24, "backdrop_path": [img(i, "b")]}, "movie_data": {"container_extension": "mp4" if i % 2 == 0 else "mkv"}}
     if a == "get_series_info":
         return {"info": {"plot": "قصة مشوقة عن فريق صغير وليلة طويلة.", "backdrop_path": []}, "episodes": {str(s): [
@@ -102,8 +103,10 @@ class H(BaseHTTPRequestHandler):
         for k, v in extra: self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD": self.wfile.write(body)
-    def file(self, name, kind):
+    def file(self, name, kind, odd=False):
         data = open(os.path.join(HERE, name), "rb").read(); r = self.headers.get("Range")
+        # The tag Apple's player turns down. The picture itself is the same.
+        if odd: data = data.replace(b"hvc1", b"hev1", 2)
         if r and r.startswith("bytes="):
             a, _, b = r[6:].partition("-"); a = int(a or 0); b = min(int(b) if b else len(data) - 1, len(data) - 1)
             return self.send(data[a:b + 1], kind, 206, [("Accept-Ranges", "bytes"), ("Content-Range", f"bytes {a}-{b}/{len(data)}")])
@@ -140,6 +143,8 @@ class H(BaseHTTPRequestHandler):
             if ext == "m3u8":
                 text = open(os.path.join(HERE, "hls/live.m3u8")).read().replace("\ns", f"\n{BASE}/live/seg/s")
                 return self.send(text.encode(), "application/vnd.apple.mpegurl")
+            if parts[0] == "movie" and parts[3].split(".")[0] in ("502", "503", "504"):
+                return self.file("hdr." + ext, {"mkv": "video/x-matroska"}.get(ext, "video/mp4"), odd=parts[3].startswith("504"))
             return self.file("clip." + ext, {"ts": "video/mp2t", "mkv": "video/x-matroska"}.get(ext, "video/mp4"))
         self.send(b"", "text/plain", 404)
 

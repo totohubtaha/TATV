@@ -85,53 +85,14 @@ struct RootView: View {
         .animation(.smooth(duration: 0.35), value: app.current?.id)
         .animation(.smooth(duration: 0.35), value: app.choosing)
     }
-    @ViewBuilder private var profiles: some View {
-        #if CINEMA
-        CinemaProfiles()
-        #else
-        ProfilesView()
-        #endif
-    }
     @ViewBuilder private var main: some View {
         if let account = app.current {
-            if app.choosing { profiles } else { AppTabs().id("\(account.id)|\(app.profile.id)") }
+            if app.choosing { ProfilesView() } else { MainTabs().id("\(account.id)|\(app.profile.id)") }
         } else { LoginView() }
     }
 }
 
-#if CINEMA
-typealias AppTabs = CinemaTabs
-#else
-typealias AppTabs = MainTabs
-#endif
-
 enum AppTab: String { case home, live, library, search }
-
-struct MainTabs: View {
-    @State private var tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "startTab") ?? "") ?? .home
-
-    var body: some View {
-        if #available(iOS 18.0, *) {
-            // On iOS 26 the system draws the search tab as its own glass button.
-            TabView(selection: $tab) {
-                Tab(L("الرئيسية", "Home"), systemImage: "house.fill", value: AppTab.home) { HomeView() }
-                Tab(L("مباشر", "Live"), systemImage: "tv.fill", value: AppTab.live) { LiveView() }
-                Tab(L("المكتبة", "Library"), systemImage: "books.vertical.fill", value: AppTab.library) { LibraryView() }
-                Tab(L("بحث", "Search"), systemImage: "magnifyingglass", value: AppTab.search, role: .search) { SearchView() }
-            }
-            .minimizingTabBar()
-        } else { older }
-    }
-    private var older: some View {
-        TabView(selection: $tab) {
-            HomeView().tabItem { Label(L("الرئيسية", "Home"), systemImage: "house.fill") }.tag(AppTab.home)
-            LiveView().tabItem { Label(L("مباشر", "Live"), systemImage: "tv.fill") }.tag(AppTab.live)
-            LibraryView().tabItem { Label(L("المكتبة", "Library"), systemImage: "books.vertical.fill") }.tag(AppTab.library)
-            SearchView().tabItem { Label(L("بحث", "Search"), systemImage: "magnifyingglass") }.tag(AppTab.search)
-        }
-        .minimizingTabBar()
-    }
-}
 
 #if DEBUG
 /// Lets the automated run sign in to the mock panel and open a screen. Not part of release builds.
@@ -140,8 +101,8 @@ enum TestHooks {
     static func page(_ app: AppModel) -> AnyView? {
         switch UserDefaults.standard.string(forKey: "testOpen") {
         case "themes": AnyView(NavigationStack { ThemePicker() })
-        case "movie": app.movies.snapshot.items.first.map { m in AnyView(NavigationStack { FilmPage(movie: m) }) }
-        case "show": app.shows.snapshot.items.first.map { s in AnyView(NavigationStack { SeriesPage(show: s) }) }
+        case "movie": app.movies.snapshot.items.first.map { m in AnyView(NavigationStack { MovieDetail(movie: m) }) }
+        case "show": app.shows.snapshot.items.first.map { s in AnyView(NavigationStack { ShowDetail(show: s) }) }
         case "settings": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { SettingsView() })
         case "editor": AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { ProfileEditor(profile: app.profile, isNew: false) })
         case "record": app.live.snapshot.items.first.map { c in AnyView(Color.clear.screenBackground().sheet(isPresented: .constant(true)) { RecordSheet(channel: c.playItem) }) }
@@ -276,11 +237,15 @@ enum TestHooks {
         case "live": if let c = app.live.snapshot.items.first { player.play(c.playItem, queue: app.live.snapshot.items.map(\.playItem), app: app) }
         case "mp4", "mkv":
             if let m = app.movies.snapshot.items.first(where: { $0.ext == d.string(forKey: "testPlay") }) { player.play(m.playItem(), app: app) }
+        // 4K HDR10 in MP4, in MKV, and tagged the way Apple's player refuses.
+        case "hdr-mp4", "hdr-mkv", "hdr-odd":
+            let id = ["hdr-mp4": 502, "hdr-mkv": 503, "hdr-odd": 504][d.string(forKey: "testPlay")!]!
+            if let m = app.movies.snapshot.byID[id] { player.play(m.playItem(), app: app) }
         default: return
         }
         for _ in 0..<30 {
             try? await Task.sleep(for: .seconds(1))
-            NSLog("TEST item=%@ engine=%@ phase=%@ position=%.1f pip=%d", player.item?.title ?? "none", player.engineKind.rawValue, "\(player.phase)", player.position, player.engine?.canPictureInPicture == true ? 1 : 0)
+            NSLog("TEST item=%@ engine=%@ phase=%@ position=%.1f pip=%d size=%.0f quality=%@", player.item?.title ?? "none", player.engineKind.rawValue, "\(player.phase)", player.position, player.engine?.canPictureInPicture == true ? 1 : 0, player.engine?.videoSize.width ?? 0, player.video.badges.joined(separator: "+"))
         }
     }
 }
