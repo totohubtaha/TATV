@@ -136,7 +136,7 @@ struct HomeView: View {
                         if !page.features.isEmpty { HomeHero(features: page.features, turning: path.isEmpty && !more).id("top") }
                         ForEach(Array(page.shelves.enumerated()), id: \.element.id) { i, shelf in
                             row(shelf).id("top\(i)")
-                            if i == 0, scope == .all { continueRow; HomeMatch(); channels }
+                            if i == 0, scope == .all { continueRow; channels }
                         }
                         status
                     }
@@ -158,7 +158,6 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .mediaDestinations()
             .navigationDestination(for: HomeShelf.self) { ShelfGrid(shelf: $0, fresh: page.fresh) }
-            .navigationDestination(for: Team.self) { TeamPage(team: $0) }
         }
         .environment(\.freshTitles, page.fresh)
         .task(id: Key(movies: app.movies.revision, shows: app.shows.revision, scope: scope)) {
@@ -310,38 +309,6 @@ struct HomeView: View {
             } else if let text = states.lazy.compactMap({ s -> String? in if case .failed(let t) = s { t } else { nil } }).first {
                 EmptyNote(icon: "wifi.exclamationmark", title: L("ما قدرنا نجيب المكتبة", "Couldn't load your library"), text: text, action: (L("حاول مرة ثانية", "Try again"), { Task { await app.refresh() } })).padding(.top, 240)
             } else { EmptyNote(icon: "film", title: L("اشتراكك ما بيه أفلام ومسلسلات", "Your subscription has no films or series")).padding(.top, 240) }
-        }
-    }
-}
-
-/// The followed team's match, only while it is on or about a day away.
-private struct HomeMatch: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.scenePhase) private var phase
-    private var soon: (Team, Match)? {
-        var best: (Team, Match)?
-        for team in app.user.teams {
-            guard let match = FootballStore.shared.next(team) else { continue }
-            let near = match.state == .live || (match.state == .before && match.date.timeIntervalSinceNow < 30 * 3600)
-            if near, best.map({ match.date < $0.1.date }) ?? true { best = (team, match) }
-        }
-        return best
-    }
-    var body: some View {
-        Group {
-            if let found = soon {
-                let team: Team = found.0, match: Match = found.1
-                VStack(spacing: 12) {
-                    Text(match.state == .live ? L("مباراة فريقك الآن", "Your team is playing") : L("مباراة فريقك", "Your team's match")).font(.ta(.title3, .bold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).accessibilityAddTraits(.isHeader)
-                    MatchCard(match: match, team: team).id(match.id)
-                }
-            } else { Color.clear.frame(height: 0) }
-        }
-        .task(id: "\(app.user.teams.map(\.id))\(phase == .active)") {
-            guard phase == .active, !app.user.teams.isEmpty else { return }
-            await app.prepareBook()
-            while !Task.isCancelled { for team in app.user.teams { await FootballStore.shared.refresh(team) }; try? await Task.sleep(for: .seconds(60)) }
         }
     }
 }

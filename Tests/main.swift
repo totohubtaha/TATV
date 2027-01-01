@@ -99,27 +99,6 @@ do {
     check(n == 0 && Date().timeIntervalSince(clock) < 1.5, "60k names read in \(Date().timeIntervalSince(clock))s")
 }
 check(Titles.clean("Dune Dolby Vision 4K") == "Dune" && Titles.clean("Double Vision") == "Double Vision", "quality words leave titles")
-// Football
-func side(_ id: String, _ name: String, _ home: String, _ score: String = "") -> String { #"{"homeAway":"\#(home)"\#(score),"team":{"id":"\#(id)","displayName":"\#(name)","logos":[{"href":"d","rel":["full","dark"]},{"href":"n","rel":["full","default"]}]}}"# }
-let games = FootballFeed.matches(Data(("{\"events\":[{\"id\":\"9\",\"date\":\"2027-01-07T17:00Z\",\"league\":{\"slug\":\"ksa.1\"},\"competitions\":[{\"status\":{\"displayClock\":\"63'\",\"type\":{\"name\":\"STATUS_IN_PROGRESS\",\"state\":\"in\"}},\"competitors\":["
-    + side("2", "Al Nassr", "away", ",\"score\":{\"displayValue\":\"1\"}") + "," + side("1", "Al Hilal", "home", ",\"score\":\"2\"") + "]}]}]}").utf8))
-check(games.count == 1 && games[0].home.title(arabic: true) == "الهلال" && games[0].homeScore == "2" && games[0].awayScore == "1" && games[0].state == .live && games[0].home.logo == "n" && games[0].home.darkLogo == "d" && League.title(games[0], arabic: true) == "دوري روشن السعودي", "match read")
-check(FootballFeed.scores("esp.1", Date(timeIntervalSince1970: 1_799_373_600)).absoluteString.contains("dates=20270107"), "score day")
-if let game = games.first {
-    check(MatchChannels.names(game, in: "الدوري السعودي: الهلال - النصر") && MatchChannels.names(game, in: "Al-Hilal v Al-Nassr") && !MatchChannels.names(game, in: "ملخص مباراة الهلال"), "guide names both teams")
-    func slot(_ title: String, _ offset: Double) -> EPGEntry { EPGEntry(json: ["id": "1", "title": title, "start_timestamp": game.date.timeIntervalSince1970 + offset, "stop_timestamp": game.date.timeIntervalSince1970 + offset + 7200])! }
-    check(MatchChannels.programme(game, in: [slot("الهلال × النصر", 86400), slot("الهلال × النصر", -600)])?.start == game.date.addingTimeInterval(-600) && MatchChannels.programme(game, in: [slot("الهلال × النصر", -90000)]) == nil, "a repeat isn't the match")
-    check(MatchChannels.usual(game, in: book.merged).map(\.title) == ["THMANYAH 1", "THMANYAH 2"], "who shows the league")
-    var spanish = game; spanish.league = "esp.1"
-    check(MatchChannels.usual(spanish, in: book.merged).map(\.title) == ["beIN SPORTS 1", "beIN SPORTS 2", "beIN SPORTS 3", "beIN SPORTS 10"], "beIN's match channels: \(MatchChannels.usual(spanish, in: book.merged).map(\.title))")
-}
-do {
-    // The public scoreboard itself. Skipped when it can't be reached.
-    if let (data, _) = try? await URLSession.shared.data(from: FootballFeed.schedule("86")) {
-        let next = FootballFeed.matches(data); print("real fixtures: \(next.count) \(next.first.map { "\($0.home.name) - \($0.away.name) \($0.league) \($0.date)" } ?? "")")
-        check(next.allSatisfy { !$0.league.isEmpty }, "fixtures name their competition")
-    }
-}
 // Recording
 let master = HLSPlaylist("#EXTM3U\n#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=9,BANDWIDTH=100\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900\nhigh.m3u8\n", base: URL(string: "http://h/a/b.m3u8?t=1")!)
 check(master?.variant?.absoluteString == "http://h/a/high.m3u8", "best quality chosen")

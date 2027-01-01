@@ -84,7 +84,6 @@ struct UserData: Codable {
     var filter = ChannelFilter()
     /// Channels as squares or as rows with their programmes.
     var tiles = false
-    var teams: [Team] = []
 
     init() {}
     /// Tolerates files written by older versions, so an update never loses favourites.
@@ -100,7 +99,6 @@ struct UserData: Codable {
         plays = try c.decodeIfPresent([Int: Int].self, forKey: .plays) ?? [:]
         filter = try c.decodeIfPresent(ChannelFilter.self, forKey: .filter) ?? ChannelFilter()
         tiles = try c.decodeIfPresent(Bool.self, forKey: .tiles) ?? false
-        teams = try c.decodeIfPresent([Team].self, forKey: .teams) ?? []
     }
 }
 
@@ -385,10 +383,6 @@ final class AppModel {
         guard entry.variants.count > 1 else { return entry.best }
         let last = user.history.first { h in h.item.isLive && entry.variants.contains { $0.id == h.item.streamID } }
         return entry.variants.first { $0.id == last?.item.streamID }?.channel ?? entry.best
-    }
-    func toggleTeam(_ team: Team) {
-        if let i = user.teams.firstIndex(where: { $0.id == team.id }) { user.teams.remove(at: i) } else { user.teams.insert(team, at: 0) }
-        saveUser()
     }
 
     /// Everything the panel lists for a channel over the coming days.

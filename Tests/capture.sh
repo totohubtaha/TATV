@@ -39,11 +39,8 @@ shot themes 9 $S -testOpen themes -theme violet
 shot movie 12 $S -testOpen movie
 shot guide 12 $S -testOpen guide -theme emerald
 shot live 14 $S -startTab live
-shot live-team 22 $S -startTab live -testTeam 1
 shot live-sport 12 $S -startTab live -testShelf sport
 shot live-filter 10 $S -startTab live -testShelf filter
-shot teams 14 $S -testOpen team
-shot team-play 26 $S -testTeam 1 -testPlayTeam 1
 shot movies 14 $S -testShelf movies
 shot shows 12 $S -testShelf shows
 shot show 12 $S -testOpen show
@@ -102,9 +99,6 @@ cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null
 grep -hE "TEST|Fatal|error" shots/*.log | tail -80
 case $PART in
 screens)
-grep -h "TEST team" shots/*.log
-grep -qE "TEST team=Real Madrid .*sure=beIN SPORTS 2 usual=[1-9].* crests=1" shots/live-team.log && echo "PASS finds the match's channel" || { echo "FAIL match channel"; bad=1; }
-grep -qE "TEST team playing=AR: beIN SPORTS 2 .*phase=playing" shots/team-play.log && echo "PASS opens the match's channel" || { echo "FAIL opens match"; bad=1; }
 grep -qE "TEST font=Arial" shots/font.log && echo "PASS typeface loads" || { echo "FAIL typeface"; bad=1; }
 grep -q "TEST profiles apart=1 back=1 saved=1" shots/profiles.log && echo "PASS profiles" || { echo "FAIL profiles"; bad=1; }
 ;;

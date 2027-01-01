@@ -72,7 +72,6 @@ struct LiveView: View {
                 LazyVStack(spacing: 24) {
                     if let entries {
                         types(entries)
-                        TeamBlock()
                         NowRow(entries: entries)
                         shelves(entries)
                         if entries.isEmpty { NothingLeft() }
@@ -91,7 +90,6 @@ struct LiveView: View {
             }
             .mediaDestinations()
             .navigationDestination(for: ChannelShelf.self) { ShelfPage(shelf: $0, path: $path) }
-            .navigationDestination(for: Team.self) { TeamPage(team: $0) }
         }
         .modifier(Sifted(entries: $entries))
         .sheet(isPresented: $filtering) { FilterSheet(shelf: .all) }
