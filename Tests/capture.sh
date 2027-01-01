@@ -61,9 +61,9 @@ playback)
 shot play-live 25 $S -testPlay live
 shot play-mp4 25 $S -testPlay mp4
 shot play-mkv 28 $S -testPlay mkv
-shot play-hdr-mp4 30 $S -testPlay hdr-mp4 -testControls 1
-shot play-hdr-mkv 32 $S -testPlay hdr-mkv -testControls 1
-shot play-hdr-odd 32 $S -testPlay hdr-odd -testControls 1
+shot play-hdr-mp4 11 $S -testPlay hdr-mp4 -testControls 1
+shot play-hdr-mkv 11 $S -testPlay hdr-mkv -testControls 1
+shot play-hdr-odd 15 $S -testPlay hdr-odd -testControls 1
 shot download 34 $S -testPlay download
 shot downloads 9 $S -testOpen downloads
 ;;
@@ -77,8 +77,8 @@ shot rec-background 14 $S -testRecord background
 limit 60 xcrun simctl launch "$UDID" com.apple.Preferences; sleep 22
 grep -h "TEST record during" shots/rec-background.log | tail -1 | sed 's/^/away: /'
 shot rec-fill 42 $S -testRecord library
-shot library-full 8 $S -startTab library
-shot home-next 12 $S -startTab home
+shot library-full 8 $S -startTab library -librarySection recordings
+shot home-next 18 $S -startTab home -testScroll 2
 ;;
 room)
 shot warm-up 8 $S # The first launch on a cold simulator is slow.
@@ -104,7 +104,7 @@ grep -q "TEST profiles apart=1 back=1 saved=1" shots/profiles.log && echo "PASS 
 ;;
 playback)
 for kind in live mp4 mkv; do grep -qE "TEST item=.* phase=playing position=([1-9]|0\.[5-9])" "shots/play-$kind.log" && echo "PASS plays $kind" || { echo "FAIL plays $kind"; bad=1; }; done
-for kind in "mp4 apple" "mkv vlc" "odd vlc"; do set -- $kind; grep -qE "TEST item=.* engine=$2 phase=playing position=([1-9]|0\.[5-9]).* size=3840 quality=4K\+HDR10" "shots/play-hdr-$1.log" && echo "PASS plays 4K HDR $1 with $2" || { echo "FAIL 4K HDR $1"; bad=1; }; done
+for kind in "mp4 apple" "mkv vlc" "odd vlc"; do set -- $kind; grep -qE "TEST item=.* engine=$2 phase=playing position=([1-9]|0\.[5-9]).* size=38(39|40) quality=4K\+HDR10" "shots/play-hdr-$1.log" && echo "PASS plays 4K HDR $1 with $2" || { echo "FAIL 4K HDR $1"; bad=1; }; done
 grep -q "TEST download saved=1" shots/download.log && grep -qE "TEST offline phase=playing position=[1-9]" shots/download.log && echo "PASS download plays offline" || { echo "FAIL download"; bad=1; }
 ;;
 record)

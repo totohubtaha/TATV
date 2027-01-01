@@ -125,8 +125,12 @@ final class PlayerSession {
     private func learnPicture() {
         guard let item else { return }
         factsTask?.cancel()
-        let token = generation, hint = (expected[item.id] ?? VideoFacts()).merged(VideoFacts(name: item.title))
+        let token = generation, named = VideoFacts(name: item.title), client = app?.client
+        var hint = (expected[item.id] ?? VideoFacts()).merged(named)
+        let ask = expected[item.id] == nil && item.kind == .movie && engineKind == .vlc
         factsTask = Task { [weak self] in
+            // VLC doesn't say whether a picture is HDR, but the panel often knows.
+            if ask, let info = try? await client?.movieInfo(item.streamID) { self?.expect(info.video, for: item); hint = info.video.merged(named) }
             for wait in [1.0, 4, 10, 30] {
                 try? await Task.sleep(for: .seconds(wait))
                 guard !Task.isCancelled, let self, self.generation == token, let engine = self.engine else { return }

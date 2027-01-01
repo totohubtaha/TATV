@@ -31,7 +31,7 @@ enum HomeScope: Hashable, Sendable {
     case all, movies, shows, uhd, anime, movieSection(MediaCategory), showSection(MediaCategory)
     var title: String {
         switch self {
-        case .all: ""; case .movies: L("الأفلام", "Films"); case .shows: L("المسلسلات", "Series"); case .uhd: "4K HDR"; case .anime: L("الأنمي", "Anime")
+        case .all: ""; case .movies: L("الأفلام", "Films"); case .shows: L("المسلسلات", "Series"); case .uhd: "4K"; case .anime: L("الأنمي", "Anime")
         case .movieSection(let c), .showSection(let c): c.name
         }
     }
@@ -145,7 +145,7 @@ struct HomeView: View {
                 }
                 .refreshable { await Task { await app.refresh() }.value }
                 #if DEBUG
-                .onChange(of: page.shelves.count) { if UserDefaults.standard.bool(forKey: "testScroll") { Task { try? await Task.sleep(for: .seconds(4)); withAnimation { proxy.scrollTo("top3", anchor: .top) } } } }
+                .onChange(of: page.shelves.count) { let place = ["1": "top3", "2": "top0"][UserDefaults.standard.string(forKey: "testScroll") ?? ""]; if let place { Task { try? await Task.sleep(for: .seconds(4)); withAnimation { proxy.scrollTo(place, anchor: .top) } } } }
                 #endif
                 .onChange(of: scope) { proxy.scrollTo("top", anchor: .top) }
             }
@@ -193,7 +193,7 @@ struct HomeView: View {
             .padding(.horizontal, 18)
             ScrollView(.horizontal, showsIndicators: false) {
                 GlassGroup(spacing: 4) {
-                    HStack(spacing: 9) {
+                    HStack(spacing: 7) {
                         if scope != .all {
                             Button { withAnimation(.smooth) { scope = .all } } label: { Image(systemName: "xmark").font(.ta(.footnote, .bold)).frame(width: 36, height: 36).glass(Circle(), interactive: true, clear: true).contentShape(Circle()) }
                                 .buttonStyle(.plain).accessibilityLabel(L("رجوع للكل", "Back to everything"))
@@ -314,7 +314,9 @@ struct HomeView: View {
 private struct PillFace: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View {
-        content.font(.ta(.subheadline, .semibold)).foregroundStyle(on ? .black : .white).padding(.horizontal, 17).frame(height: 36)
+        content.font(.ta(.subheadline, .semibold)).foregroundStyle(on ? .black : .white).padding(.horizontal, 13).frame(height: 36)
+            // Dark enough to read over a bright picture.
+            .background(.black.opacity(on ? 0 : 0.32), in: Capsule())
             .glass(Capsule(), tint: on ? .white : nil, interactive: true, clear: !on)
             .overlay(Capsule().strokeBorder(.white.opacity(on ? 0 : 0.28))).contentShape(Capsule())
     }
