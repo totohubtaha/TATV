@@ -151,7 +151,7 @@ struct ShowDetail: View {
     var body: some View {
         let queue = info?.seasons.flatMap(\.episodes).map(show.playItem) ?? [], next = app.nextUp(show, queue), wide = info?.backdrop ?? show.backdrop
         TitlePage(feature: .show(show), picture: wide ?? show.poster, wide: wide != nil,
-                  facts: [info?.year ?? "", info.map { L("\($0.seasons.count) مواسم", "\($0.seasons.count) seasons") } ?? ""].filter { !$0.isEmpty }, genres: Titles.genres(info?.genre ?? show.genre, arabic: arabic), video: (next.flatMap { n in info?.seasons.lazy.flatMap(\.episodes).first { $0.id == n.streamID }?.video } ?? VideoFacts()).merged(VideoFacts(name: show.name)), plot: info?.plot ?? show.plot,
+                  facts: [info?.year ?? "", info.map { seasons($0.seasons.count) } ?? ""].filter { !$0.isEmpty }, genres: Titles.genres(info?.genre ?? show.genre, arabic: arabic), video: (next.flatMap { n in info?.seasons.lazy.flatMap(\.episodes).first { $0.id == n.streamID }?.video } ?? VideoFacts()).merged(VideoFacts(name: show.name)), plot: info?.plot ?? show.plot,
                   people: [(L("بطولة", "Cast"), info?.cast)],
                   similar: similar) {
             Button { if let next { player.play(next, queue: queue, app: app) } } label: { WatchLabel(title: next?.subtitle ?? L("شاهد الآن", "Watch now"), progress: next.flatMap { app.history(for: $0.id) }.flatMap { $0.isFinished || $0.position < 15 ? nil : $0.progress }) }
@@ -162,6 +162,15 @@ struct ShowDetail: View {
     private var similar: [Feature] {
         let near = app.shows.snapshot.byCategory[show.categoryID] ?? []
         return near.prefix(40).filter { $0.id != show.id && $0.poster != nil }.prefix(12).map(Feature.show)
+    }
+    private func seasons(_ n: Int) -> String {
+        switch n {
+        case 0: ""
+        case 1: L("موسم واحد", "1 season")
+        case 2: L("موسمان", "2 seasons")
+        case 3...10: L("\(n) مواسم", "\(n) seasons")
+        default: L("\(n) موسم", "\(n) seasons")
+        }
     }
     @ViewBuilder private func episodes(_ queue: [PlayItem]) -> some View {
         if let info {

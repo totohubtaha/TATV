@@ -241,7 +241,7 @@ struct LibraryView: View {
         return ScrollView {
             LazyVStack(spacing: 14) {
                 if movies.isEmpty, shows.isEmpty, channels.isEmpty {
-                    EmptyNote(icon: "heart", title: L("قائمتك فارغة", "Your list is empty"), text: L("اضغط القلب على أي فيلم أو مسلسل أو قناة.", "Tap the heart on any film, series or channel.")).padding(.top, 60)
+                    EmptyNote(icon: "plus.circle", title: L("قائمتك فارغة", "Your list is empty"), text: L("اضغط + على أي فيلم أو مسلسل، أو القلب على أي قناة.", "Tap + on any film or series, or the heart on any channel.")).padding(.top, 60)
                 }
                 if !movies.isEmpty || !shows.isEmpty {
                     LazyVGrid(columns: posterColumns, spacing: 16) { ForEach(movies) { MovieLink(movie: $0) }; ForEach(shows) { ShowLink(show: $0) } }

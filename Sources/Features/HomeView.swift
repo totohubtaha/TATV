@@ -141,10 +141,8 @@ struct HomeView: View {
                         status
                     }
                     .padding(.bottom, 30)
-                    .background(GeometryReader { geo in Color.clear.preference(key: ScrollTop.self, value: geo.frame(in: .named("home")).minY) })
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY < -330 } action: { now in withAnimation(.smooth(duration: 0.25)) { scrolled = now } }
                 }
-                .coordinateSpace(.named("home"))
-                .onPreferenceChange(ScrollTop.self) { y in let now = y < -330; if now != scrolled { withAnimation(.smooth(duration: 0.25)) { scrolled = now } } }
                 .refreshable { await Task { await app.refresh() }.value }
                 #if DEBUG
                 .onChange(of: page.shelves.count) { if UserDefaults.standard.bool(forKey: "testScroll") { Task { try? await Task.sleep(for: .seconds(4)); withAnimation { proxy.scrollTo("top3", anchor: .top) } } } }
@@ -208,7 +206,7 @@ struct HomeView: View {
                         default: pill(scope)
                         }
                         Button { more = true } label: {
-                            HStack(spacing: 7) { Text(scope == .all ? L("المزيد", "More") : L("كل التصنيفات", "All categories")); Image(systemName: "chevron.down").font(.ta(.caption2, .bold)) }.modifier(PillFace(on: false))
+                            HStack(spacing: 7) { Text(scope == .all ? L("المزيد", "More") : L("كل التصنيفات", "All categories")); Image(systemName: "chevron.down").font(.ta(.caption2, .bold)) }.fixedSize().modifier(PillFace(on: false))
                         }
                         .buttonStyle(.plain)
                     }
@@ -313,10 +311,6 @@ struct HomeView: View {
     }
 }
 
-private struct ScrollTop: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
 private struct PillFace: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View {
