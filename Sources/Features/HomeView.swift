@@ -318,11 +318,19 @@ struct HomeView: View {
 private struct HomeMatch: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
+    private var soon: (Team, Match)? {
+        var best: (Team, Match)?
+        for team in app.user.teams {
+            guard let match = FootballStore.shared.next(team) else { continue }
+            let near = match.state == .live || (match.state == .before && match.date.timeIntervalSinceNow < 30 * 3600)
+            if near, best.map({ match.date < $0.1.date }) ?? true { best = (team, match) }
+        }
+        return best
+    }
     var body: some View {
-        let store = FootballStore.shared
-        let soon = app.user.teams.compactMap { team in store.next(team).map { (team, $0) } }.filter { $0.1.state == .live || $0.1.state == .before && $0.1.date.timeIntervalSinceNow < 30 * 3600 }.min { $0.1.date < $1.1.date }
         Group {
-            if let (team, match) = soon {
+            if let found = soon {
+                let team: Team = found.0, match: Match = found.1
                 VStack(spacing: 12) {
                     Text(match.state == .live ? L("مباراة فريقك الآن", "Your team is playing") : L("مباراة فريقك", "Your team's match")).font(.ta(.title3, .bold)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).accessibilityAddTraits(.isHeader)
@@ -333,7 +341,7 @@ private struct HomeMatch: View {
         .task(id: "\(app.user.teams.map(\.id))\(phase == .active)") {
             guard phase == .active, !app.user.teams.isEmpty else { return }
             await app.prepareBook()
-            while !Task.isCancelled { for team in app.user.teams { await store.refresh(team) }; try? await Task.sleep(for: .seconds(60)) }
+            while !Task.isCancelled { for team in app.user.teams { await FootballStore.shared.refresh(team) }; try? await Task.sleep(for: .seconds(60)) }
         }
     }
 }
